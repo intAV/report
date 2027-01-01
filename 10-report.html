@@ -1,0 +1,2324 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>媒体预览 · 技术报告</title>
+<style>
+  :root {
+    --bg: #f7f8fa;
+    --panel: #ffffff;
+    --panel2: #f0f3f8;
+    --border: #e3e7ee;
+    --text: #1a1f2e;
+    --muted: #5a6478;
+    --accent: #0b6bcb;
+    --accent2: #2a7a4b;
+    --warn: #b8770a;
+    --danger: #b32b2b;
+    --ok: #2a7a4b;
+    --mono: "Cascadia Mono", "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: -apple-system, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    font-size: 15px; line-height: 1.75;
+  }
+  /* 两栏布局 + 粘性侧边栏 */
+  .layout { display: grid; grid-template-columns: 268px minmax(0,1fr); max-width: 1560px; margin: 0 auto; }
+  .sidebar {
+    position: sticky; top: 0; height: 100vh; overflow-y: auto;
+    padding: 28px 18px 60px; border-right: 1px solid var(--border); background: var(--panel);
+  }
+  .sidebar h2 { font-size: 12px; letter-spacing:.16em; text-transform: uppercase; color: var(--muted); margin: 0 0 14px; font-weight: 600; }
+  /* 商品选项卡 */
+  .side-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+  .side-head h2 { margin: 0; }
+  .side-count { font-size: 11px; color: var(--muted); white-space: nowrap; }
+  .product-tabs { display: flex; flex-direction: column; gap: 4px; }
+  .product-tab {
+    appearance: none; width: 100%; display: flex; align-items: center; gap: 10px; text-align: left;
+    padding: 10px 12px; border: 1px solid transparent; border-radius: 8px; background: transparent;
+    font: inherit; font-size: 13.5px; color: var(--text); cursor: pointer; transition: .15s; min-width: 0;
+  }
+  .product-tab:hover { background: var(--panel2); }
+  .product-tab:focus-visible { outline: 2px solid rgba(11,107,203,.35); outline-offset: 1px; }
+  .product-tab .pt-idx { font-family: var(--mono); font-size: 11px; color: var(--muted); flex: 0 0 auto; }
+  .product-tab .pt-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .product-tab.active {
+    background: rgba(11,107,203,.08); border-color: rgba(11,107,203,.38); color: var(--accent); font-weight: 600;
+    box-shadow: inset 3px 0 0 var(--accent);
+  }
+  .product-tab.active .pt-idx { color: var(--accent); }
+  .main { padding: 44px 52px 120px; min-width: 0; }
+
+  /* 商品展示区（当前商品的标题 + 描述/功能 + 图片/视频） */
+  .product-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 14px; margin: 0 0 14px; }
+  .product-head h2 { margin: 0; font-size: 23px; line-height: 1.35; font-weight: 650; letter-spacing: -.01em; color: var(--text); }
+  .product-sub { font-size: 12.5px; color: var(--muted); }
+
+  /* 图片/视频上方的商品描述：介绍段落 + 功能亮点 */
+  .product-desc {
+    margin: 0 0 20px; padding: 16px 18px 15px; max-width: 100%;
+    background: var(--panel); border: 1px solid var(--border); border-left: 3px solid var(--accent);
+    border-radius: 8px;
+  }
+  .product-desc[hidden], .product-intro[hidden], .product-features[hidden] { display: none; }
+  .product-intro { margin: 0; font-size: 15.5px; line-height: 1.9; color: var(--text); word-break: break-word; }
+  .product-features {
+    list-style: none; margin: 0; padding: 0;
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px 26px;
+  }
+  .product-intro + .product-features { margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--border); }
+  .product-features li {
+    position: relative; padding-left: 20px; font-size: 13.5px; line-height: 1.8; color: var(--muted); word-break: break-word;
+  }
+  .product-features li::before {
+    content: "✓"; position: absolute; left: 0; top: 0;
+    color: var(--accent); font-size: 12px; font-weight: 700; line-height: 1.9;
+  }
+  .product-features li b { color: var(--text); font-weight: 600; }
+  @media (max-width: 640px) {
+    .product-desc { padding: 13px 14px 12px; }
+    .product-features { grid-template-columns: 1fr; }
+  }
+
+  /* 页头 + 署名徽标 */
+  .doc-header { border-bottom: 1px solid var(--border); padding-bottom: 26px; margin-bottom: 36px; position: relative; }
+  .sig { position: absolute; top: 0; right: 0; display: flex; align-items: center; gap: 11px; user-select: none; }
+  .sig-txt { line-height: 1.25; text-align: right; }
+  .sig-txt .name {
+    display: block; font-family: var(--mono); font-size: 15px; font-weight: 700;
+    letter-spacing: .12em; color: var(--accent);
+  }
+  .sig-txt .role {
+    display: block; font-size: 10px; letter-spacing: .2em; text-transform: uppercase;
+    color: var(--muted); margin-top: 2px;
+  }
+  .sig-mark {
+    width: 46px; height: 46px; position: relative; flex: 0 0 46px; border-radius: 10px;
+    background: linear-gradient(135deg, #eef4fd, #ffffff 72%);
+    border: 1px solid #c9dcf3;
+    box-shadow: 0 2px 10px rgba(11,107,203,.16), inset 0 1px 0 #fff;
+  }
+  .sig-mark::before {                     /* F 的竖笔 */
+    content: ""; position: absolute; left: 15px; top: 10px; width: 2px; height: 26px;
+    background: var(--accent); transform: skewX(-12deg); border-radius: 1px;
+  }
+  .sig-mark::after {                      /* F 的两条横杠 */
+    content: ""; position: absolute; left: 15px; top: 14px; width: 17px; height: 2px;
+    background: var(--accent); box-shadow: 0 8px 0 0 #4a9ede; border-radius: 1px;
+  }
+  .badge {
+    display: inline-block; font-size: 11px; letter-spacing: .18em; text-transform: uppercase;
+    color: var(--accent); border: 1px solid rgba(11,107,203,.4); background: rgba(11,107,203,.08);
+    padding: 4px 10px; border-radius: 4px; margin-bottom: 16px; font-weight: 600;
+  }
+  .doc-header h1 { font-size: 30px; line-height: 1.35; margin: 0 0 10px; font-weight: 650; letter-spacing: -.01em; }
+  .meta { display: flex; flex-wrap: wrap; gap: 8px 22px; font-size: 12.5px; color: var(--muted); margin-top: 14px; }
+  .meta span::before { content: "▸ "; color: var(--border); }
+
+  /* 章节 */
+  h2.section {
+    font-size: 21px; margin: 54px 0 18px; padding-bottom: 10px;
+    border-bottom: 1px solid var(--border); font-weight: 640; letter-spacing: -.01em;
+  }
+  h3.subsection { font-size: 16.5px; margin: 32px 0 12px; color: var(--accent2); font-weight: 600; }
+  h4 { font-size: 14.5px; margin: 22px 0 8px; font-weight: 620; }
+  p { margin: 12px 0; }
+  ul, ol { margin: 12px 0; padding-left: 24px; }
+  li { margin: 6px 0; }
+
+  /* 行内代码 */
+  code {
+    font-family: var(--mono); font-size: .89em; background: #eef1f6;
+    padding: 2px 6px; border-radius: 4px; color: #b3204d; border: 1px solid var(--border);
+  }
+
+  /* 代码块：深色 */
+  .code-block {
+    position: relative; background: #1e2430; border: 1px solid #2a3242;
+    border-radius: 8px; margin: 16px 0; overflow: hidden;
+    box-shadow: 0 2px 8px rgba(20,30,50,.08);
+  }
+  .code-block .fname {
+    display: flex; justify-content: space-between; align-items: center;
+    font-family: var(--mono); font-size: 12px; color: #8a93a6; background: #171c26;
+    padding: 8px 14px; border-bottom: 1px solid #2a3242; letter-spacing: .03em;
+  }
+  .code-block .fname .lang { color: #6db3f2; font-size: 11px; font-weight: 600; letter-spacing: .06em; }
+  .code-block pre {
+    margin: 0; padding: 16px 18px; overflow-x: auto; font-family: var(--mono);
+    font-size: 12.6px; line-height: 1.62; color: #d8e0ec; tab-size: 4;
+  }
+  .code-block pre::-webkit-scrollbar { height: 10px; }
+  .code-block pre::-webkit-scrollbar-thumb { background: #3a4458; border-radius: 5px; }
+
+  /* 提示框 */
+  .callout {
+    border-left: 3px solid var(--accent); background: rgba(11,107,203,.06);
+    padding: 14px 18px; margin: 18px 0; border-radius: 0 6px 6px 0; font-size: 14px;
+  }
+  .callout.warn  { border-color: var(--warn);   background: rgba(184,119,10,.07); }
+  .callout.danger{ border-color: var(--danger); background: rgba(179,43,43,.07); }
+  .callout.ok    { border-color: var(--ok);     background: rgba(42,122,75,.07); }
+  .callout .ct {
+    display: block; font-weight: 650; font-size: 12.5px; letter-spacing: .08em;
+    text-transform: uppercase; margin-bottom: 6px; color: var(--accent);
+  }
+  .callout.warn .ct { color: var(--warn); }
+  .callout.danger .ct { color: var(--danger); }
+  .callout.ok .ct { color: var(--ok); }
+
+  /* 表格 */
+  table { width: 100%; border-collapse: collapse; margin: 18px 0; font-size: 13.5px; }
+  th, td { border: 1px solid var(--border); padding: 9px 12px; text-align: left; vertical-align: top; }
+  th { background: var(--panel2); font-weight: 620; color: #2a3446; }
+  tbody tr:nth-child(even) { background: rgba(11,107,203,.018); }
+
+  /* 流程图 */
+  .flow {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+    margin: 20px 0; padding: 18px; background: var(--panel);
+    border: 1px solid var(--border); border-radius: 8px;
+  }
+  .flow .node {
+    background: var(--panel2); border: 1px solid var(--border);
+    padding: 8px 13px; border-radius: 6px; font-size: 12.5px; font-family: var(--mono);
+  }
+  .flow .node.hl   { border-color: rgba(11,107,203,.5); color: var(--accent); }
+  .flow .node.exec { border-color: rgba(42,122,75,.5);  color: var(--accent2); }
+  .flow .arrow { color: var(--muted); font-size: 13px; }
+
+  /* 文件树（深色，与代码块一致） */
+  .filetree {
+    font-family: var(--mono); font-size: 13px; line-height: 1.85;
+    background: #1e2430; border: 1px solid #2a3242; border-radius: 8px;
+    padding: 16px 20px; margin: 16px 0; color: #d8e0ec;
+    white-space: pre; overflow-x: auto;
+  }
+  .filetree .d { color: #6db3f2; }
+  .filetree .f { color: #c8d4e6; }
+  .filetree .n { color: #8a93a6; }
+
+  /* 步骤 */
+  .step { display: flex; gap: 16px; margin: 16px 0; }
+  .step .num {
+    flex: 0 0 30px; height: 30px; border-radius: 50%;
+    background: rgba(11,107,203,.14); border: 1px solid rgba(11,107,203,.4);
+    color: var(--accent); display: flex; align-items: center; justify-content: center;
+    font-size: 13px; font-weight: 700; font-family: var(--mono);
+  }
+  .step .body { flex: 1; min-width: 0; }
+  .step .body .st { font-weight: 620; margin-bottom: 2px; }
+
+  /* 置信度标签 */
+  .tag { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 3px; font-family: var(--mono); margin-right: 4px; }
+  .tag.c { background: rgba(42,122,75,.15);  color: var(--ok);     border: 1px solid rgba(42,122,75,.35); }
+  .tag.s { background: rgba(11,107,203,.15); color: var(--accent); border: 1px solid rgba(11,107,203,.35); }
+  .tag.h { background: rgba(184,119,10,.15); color: var(--warn);   border: 1px solid rgba(184,119,10,.35); }
+  .tag.u { background: rgba(90,100,120,.15); color: var(--muted);  border: 1px solid rgba(90,100,120,.35); }
+
+  /* 页脚 */
+  .doc-footer {
+    margin-top: 70px; padding-top: 22px; border-top: 1px solid var(--border);
+    font-size: 12.5px; color: var(--muted); text-align: center;
+  }
+  .footer-sig {
+    display: inline-flex; align-items: center; gap: 9px; margin-bottom: 12px;
+    padding: 5px 15px; border: 1px solid rgba(11,107,203,.28); border-radius: 20px;
+    background: rgba(11,107,203,.06); font-size: 11.5px;
+    letter-spacing: .14em; text-transform: uppercase; color: var(--muted);
+  }
+  .footer-sig .fslash { font-family: var(--mono); font-weight: 700; letter-spacing: .16em; color: var(--accent); }
+  .footer-sig .fdot { color: rgba(11,107,203,.4); }
+
+  @media (max-width: 980px) {
+    .layout { grid-template-columns: 1fr; }
+    .sidebar { position: relative; height: auto; border-right: none; border-bottom: 1px solid var(--border); padding: 18px 22px 14px; }
+    .side-head { margin-bottom: 10px; }
+    .product-tabs { flex-direction: row; flex-wrap: nowrap; overflow-x: auto; gap: 8px; padding-bottom: 4px; -webkit-overflow-scrolling: touch; }
+    .product-tab {
+      width: auto; flex: 0 0 auto; padding: 8px 12px; background: var(--panel2); border-color: var(--border); border-radius: 999px;
+    }
+    .product-tab.active { box-shadow: none; }
+    .main { padding: 28px 22px 80px; }
+    .sig { position: static; margin-bottom: 16px; justify-content: flex-end; }
+  }
+  @media print {
+    .sidebar { display: none; }
+    .layout { grid-template-columns: 1fr; }
+    body { background: #fff; color: #111; }
+    .code-block, .filetree, .flow { border-color: #ccc; }
+    h2.section { page-break-after: avoid; }
+    .code-block, table, .callout { page-break-inside: avoid; }
+  }
+
+  .media-row { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 24px; align-items: start; }
+  .media-col { min-width: 0; }
+  .media-row h2.section { margin-top: 0; }
+  .media-panel {
+    margin: 0; background: var(--panel); border: 1px solid var(--border);
+    border-radius: 8px; overflow: hidden;
+  }
+  .media-panel img, .media-panel video { display: block; width: 100%; height: auto; }
+  .media-panel video { max-height: 56vh; object-fit: contain; background: #111; }
+  @media (min-width: 901px) {
+    .media-row { align-items: stretch; }
+    .media-col { display: flex; flex-direction: column; }
+    .media-col .media-panel { flex: 1 1 auto; display: flex; min-height: 0; }
+    .media-panel.is-video video { flex: 1 1 auto; width: 100%; height: 100%; min-height: 0; object-fit: contain; }
+  }
+  @media (max-width: 900px) {
+    .media-row { grid-template-columns: 1fr; }
+  }
+  .media-panel.is-img { cursor: zoom-in; transition: border-color .15s; position: relative; }
+  .media-panel.is-img:hover, .media-panel.is-img:focus-visible { border-color: var(--accent); outline: none; }
+  .zoom-badge {
+    position: absolute; right: 8px; bottom: 8px; padding: 5px 8px; border-radius: 6px;
+    background: rgba(10, 14, 22, .62); color: #fff; font-size: 11px; line-height: 1; letter-spacing: .02em;
+    pointer-events: none; user-select: none;
+  }
+  .lightbox {
+    position: fixed; inset: 0; z-index: 1000; background: rgba(10, 14, 22, .9);
+    display: flex; align-items: center; justify-content: center; padding: 28px; cursor: zoom-out;
+  }
+  .lightbox[hidden] { display: none; }
+  .lightbox img {
+    max-width: 96vw; max-height: 88vh; width: auto; height: auto; display: block;
+    border-radius: 8px; background: #fff; box-shadow: 0 18px 60px rgba(0, 0, 0, .45);
+  }
+  .lightbox-close {
+    position: absolute; top: 18px; right: 22px; width: 40px; height: 40px; border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, .35); background: rgba(255, 255, 255, .12); color: #fff;
+    font-size: 24px; line-height: 1; cursor: pointer; display: flex; align-items: center; justify-content: center;
+  }
+  .lightbox-close:hover { background: rgba(255, 255, 255, .24); }
+  .lightbox-tip {
+    position: absolute; left: 0; right: 0; bottom: 16px; text-align: center;
+    font-size: 12px; color: rgba(255, 255, 255, .72); pointer-events: none;
+  }
+
+  /* ===== 收款区块 ===== */
+  .pay { margin: 6px 0 8px; }
+  .pay * { box-sizing: border-box; }
+  .pay-warn {
+    display: none; align-items: flex-start; gap: 8px; margin: 0 0 14px; padding: 10px 14px;
+    border: 1px solid rgba(179,43,43,.35); background: rgba(179,43,43,.07); color: var(--danger);
+    border-radius: 8px; font-size: 13px; line-height: 1.65; max-width: 720px;
+  }
+  .pay-warn.show { display: block; }
+  .pay-card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+    padding: 22px 24px; max-width: 720px;
+  }
+  .pay-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
+  .pay-item { font-size: 15px; font-weight: 600; }
+  .pay-amount { margin-top: 6px; font-family: var(--mono); font-size: 26px; font-weight: 700; color: var(--accent); line-height: 1.25; word-break: break-all; }
+  .pay-amount small { font-family: inherit; font-size: 14px; font-weight: 600; color: var(--muted); margin-left: 4px; }
+  .pay-sub { font-size: 12.5px; color: var(--muted); margin-top: 4px; }
+  .pay-timer { font-size: 12.5px; color: var(--muted); white-space: nowrap; padding-top: 2px; text-align: right; }
+  .pay-timer b { display: inline-block; margin-top: 2px; font-family: var(--mono); color: var(--warn); font-size: 16px; }
+  .pay-tabs { display: flex; gap: 8px; margin: 18px 0 16px; flex-wrap: wrap; }
+  .pay-tab {
+    appearance: none; border: 1px solid var(--border); background: var(--panel2); color: var(--text);
+    border-radius: 8px; padding: 8px 12px; font-size: 13px; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 6px; font-family: inherit; transition: .15s;
+  }
+  .pay-tab span { font-size: 11px; color: var(--muted); border: 1px solid var(--border); background: var(--panel); border-radius: 4px; padding: 1px 5px; }
+  .pay-tab:hover { border-color: var(--accent); }
+  .pay-tab.active { border-color: var(--accent); background: rgba(11,107,203,.08); color: var(--accent); font-weight: 600; }
+  .pay-tab.active span { color: var(--accent); border-color: rgba(11,107,203,.35); }
+  .pay-grid { display: grid; grid-template-columns: 168px minmax(0,1fr); gap: 18px; align-items: start; }
+  .pay-qr {
+    width: 168px; height: 168px; border: 1px solid var(--border); border-radius: 10px; background: #fff;
+    display: flex; align-items: center; justify-content: center; overflow: hidden;
+  }
+  .pay-qr img { width: 100%; height: 100%; display: block; }
+  .pay-qr .ph { font-size: 12px; color: var(--muted); text-align: center; padding: 0 12px; line-height: 1.6; }
+  .pay-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .pay-row label { flex: 0 0 60px; font-size: 12px; color: var(--muted); }
+  .pay-row code {
+    font-family: var(--mono); font-size: 12.5px; background: var(--panel2); border: 1px solid var(--border);
+    border-radius: 6px; padding: 5px 8px; word-break: break-all; user-select: all;
+  }
+  .pay-btn {
+    appearance: none; border: 1px solid var(--border); background: var(--panel); color: var(--text);
+    border-radius: 6px; padding: 5px 10px; font-size: 12px; cursor: pointer; font-family: inherit; transition: .15s;
+  }
+  .pay-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .pay-btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; padding: 9px 16px; font-size: 13px; }
+  .pay-btn.primary:hover { color: #fff; filter: brightness(1.08); }
+  .pay-btn:disabled { opacity: .5; cursor: not-allowed; }
+  .pay-meta { font-size: 12.5px; color: var(--text); line-height: 1.7; word-break: break-all; }
+  .pay-meta .dim { color: var(--muted); }
+  .pay-meta code { font-family: var(--mono); font-size: 12px; background: var(--panel2); border: 1px solid var(--border); border-radius: 4px; padding: 1px 5px; }
+  .pay-tips { margin: 12px 0 0; padding-left: 18px; font-size: 12.5px; color: var(--muted); line-height: 1.85; }
+  .pay-tips strong { color: var(--text); font-weight: 600; }
+  .pay-verify { margin-top: 16px; padding-top: 16px; border-top: 1px dashed var(--border); display: flex; gap: 8px; flex-wrap: wrap; }
+  .pay-verify input {
+    flex: 1 1 260px; min-width: 0; border: 1px solid var(--border); border-radius: 8px; padding: 9px 12px;
+    font-family: var(--mono); font-size: 12.5px; color: var(--text); background: var(--panel);
+  }
+  .pay-verify input:focus { outline: 2px solid rgba(11,107,203,.22); border-color: var(--accent); }
+  .pay-status { margin-top: 12px; font-size: 13px; display: none; border-radius: 8px; padding: 10px 12px; line-height: 1.75; word-break: break-word; }
+  .pay-status.show { display: block; }
+  .pay-status.ok { background: rgba(42,122,75,.08); border: 1px solid rgba(42,122,75,.3); color: var(--ok); }
+  .pay-status.err { background: rgba(179,43,43,.08); border: 1px solid rgba(179,43,43,.3); color: var(--danger); }
+  .pay-status.info { background: rgba(11,107,203,.07); border: 1px solid rgba(11,107,203,.25); color: var(--accent); }
+  .pay-status.warn { background: rgba(184,119,10,.08); border: 1px solid rgba(184,119,10,.3); color: var(--warn); }
+  .pay-status a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+  .pay-status code { font-family: var(--mono); font-size: 12px; }
+  .pay-go { margin-top: 8px; padding-top: 8px; border-top: 1px dashed rgba(42,122,75,.35); font-size: 12.5px; }
+  .pay-go a { font-weight: 600; margin-left: 2px; }
+  .pay-foot { margin-top: 14px; font-size: 11.5px; color: var(--muted); line-height: 1.7; }
+  /* 已支付后浏览其它商品时的提示条 + 已购订单归档条 */
+  .pay-notice {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 0 0 16px;
+    padding: 10px 12px; border: 1px solid rgba(184,119,10,.35); background: rgba(184,119,10,.07);
+    border-radius: 8px; font-size: 12.5px; line-height: 1.7; color: #7a5206;
+  }
+  .pay-notice[hidden] { display: none; }
+  .pay-notice .pn-text { flex: 1 1 240px; min-width: 0; }
+  .pay-notice .pay-btn[hidden] { display: none; }
+  .paid-archive { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; max-width: 720px; }
+  .paid-archive[hidden] { display: none; }
+  .paid-chip {
+    appearance: none; border: 1px solid rgba(42,122,75,.4); background: rgba(42,122,75,.08); color: var(--ok);
+    border-radius: 999px; padding: 5px 12px; font: inherit; font-size: 12px; line-height: 1.6; cursor: pointer;
+    transition: .15s; font-variant-numeric: tabular-nums;
+  }
+  .paid-chip:hover { background: rgba(42,122,75,.16); }
+
+  /* ===== 交易回执 ===== */
+  .receipt {
+    margin-top: 12px; border: 1px solid var(--border); border-radius: 8px;
+    background: var(--panel2); padding: 12px 14px; display: none;
+  }
+  .receipt.show { display: block; }
+  .receipt h4 { margin: 0 0 9px; font-size: 13px; font-weight: 600; color: var(--text); display: flex; align-items: center; gap: 8px; }
+  .receipt h4 .tag-ok {
+    font-size: 11px; font-weight: 600; border-radius: 4px; padding: 1px 6px;
+    color: var(--ok); border: 1px solid rgba(42,122,75,.35); background: rgba(42,122,75,.08);
+  }
+  .receipt dl { margin: 0; display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 5px 10px; }
+  .receipt dt { font-size: 12px; color: var(--muted); line-height: 1.65; }
+  .receipt dd { margin: 0; font-family: var(--mono); font-size: 12px; color: var(--text); word-break: break-all; line-height: 1.65; }
+  .receipt dd a { color: var(--accent); text-decoration: none; }
+  .receipt dd a:hover { text-decoration: underline; }
+  @media (max-width: 640px) {
+    .receipt dl { grid-template-columns: 1fr; gap: 0; }
+    .receipt dd { margin-bottom: 6px; }
+  }
+  @media (max-width: 640px) {
+    .pay-card { padding: 16px; }
+    .pay-grid { grid-template-columns: 1fr; }
+    .pay-qr { margin: 0 auto; }
+    .pay-amount { font-size: 22px; }
+  }
+
+  /* ===== 到账后弹出的提取信息对话框 ===== */
+  .reward-modal {
+    position: fixed; inset: 0; z-index: 1100; background: rgba(10, 14, 22, .72);
+    display: flex; align-items: center; justify-content: center; padding: 20px;
+    -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px);
+  }
+  .reward-modal[hidden] { display: none; }
+  .reward-card {
+    position: relative; width: 100%; max-width: 520px; max-height: 90vh; overflow-y: auto;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+    padding: 24px 24px 18px; box-shadow: 0 24px 70px rgba(10, 14, 22, .38);
+    animation: rewardIn .18s ease-out;
+  }
+  @keyframes rewardIn { from { opacity: 0; transform: translateY(10px) scale(.98); } to { opacity: 1; transform: none; } }
+  .reward-close {
+    position: absolute; top: 12px; right: 12px; width: 32px; height: 32px; border-radius: 50%;
+    border: 1px solid var(--border); background: var(--panel); color: var(--muted);
+    font-size: 20px; line-height: 1; cursor: pointer; display: flex; align-items: center; justify-content: center;
+  }
+  .reward-close:hover { background: var(--panel2); color: var(--text); }
+  .reward-head { padding-right: 30px; }
+  .reward-ok {
+    display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .14em;
+    color: var(--ok); background: rgba(42,122,75,.1); border: 1px solid rgba(42,122,75,.35);
+    border-radius: 4px; padding: 2px 8px; margin-bottom: 10px;
+  }
+  .reward-title-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; margin-bottom: 4px; }
+  .reward-card h3 { margin: 0; font-size: 18px; font-weight: 650; color: var(--text); }
+  .reward-ttl {
+    display: inline-block; font-size: 11.5px; line-height: 1.6; white-space: nowrap;
+    color: var(--warn); background: rgba(184,119,10,.08); border: 1px solid rgba(184,119,10,.35);
+    border-radius: 999px; padding: 1px 9px; font-variant-numeric: tabular-nums;
+  }
+  .reward-ttl.over { color: var(--danger); background: rgba(179,43,43,.07); border-color: rgba(179,43,43,.35); }
+  .reward-sub { margin: 0 0 14px; font-size: 12px; color: var(--muted); word-break: break-all; }
+  .reward-row {
+    border-top: 1px dashed var(--border); padding: 12px 0;
+    display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 8px 12px; align-items: center;
+  }
+  .reward-label { font-size: 12px; color: var(--muted); }
+  .reward-val { min-width: 0; }
+  .reward-val a {
+    color: var(--accent); font-size: 13px; font-family: var(--mono); word-break: break-all;
+    text-decoration: underline; text-underline-offset: 2px;
+  }
+  .reward-val code {
+    display: inline-block; font-family: var(--mono); font-size: 15px; font-weight: 700; letter-spacing: .02em;
+    background: var(--panel2); border: 1px solid var(--border); border-radius: 6px; padding: 4px 9px;
+    color: var(--text); user-select: all; word-break: break-all;
+  }
+  .reward-acts { grid-column: 2; display: flex; gap: 8px; flex-wrap: wrap; }
+  .reward-acts .pay-btn { text-decoration: none; display: inline-flex; align-items: center; }
+  .reward-tip { margin: 10px 0 0; font-size: 12px; color: var(--muted); line-height: 1.7; }
+  @media (max-width: 480px) {
+    .reward-card { padding: 20px 16px 14px; }
+    .reward-row { grid-template-columns: 1fr; gap: 6px; }
+    .reward-acts { grid-column: 1; }
+  }
+
+  /* ===== 手动查询时的「查询中」对话框（旋转动效，返回结果后自动关闭） ===== */
+  .query-modal {
+    position: fixed; inset: 0; z-index: 1050; background: rgba(10, 14, 22, .62);
+    display: flex; align-items: center; justify-content: center; padding: 20px;
+    -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px);
+  }
+  .query-modal[hidden] { display: none; }
+  .query-card {
+    position: relative; width: 100%; max-width: 360px; text-align: center;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 16px;
+    padding: 30px 24px 18px; box-shadow: 0 24px 70px rgba(10, 14, 22, .38);
+    animation: rewardIn .18s ease-out; outline: none;
+  }
+  .query-close {
+    position: absolute; top: 10px; right: 10px; width: 30px; height: 30px; border-radius: 50%;
+    border: 1px solid var(--border); background: var(--panel); color: var(--muted);
+    font-size: 18px; line-height: 1; cursor: pointer; display: flex; align-items: center; justify-content: center;
+  }
+  .query-close:hover { background: var(--panel2); color: var(--text); }
+  .query-anim { position: relative; width: 96px; height: 96px; margin: 2px auto 18px; }
+  .q-ring { position: absolute; border-radius: 50%; }
+  .q-outer {
+    inset: 0; border: 3px solid rgba(11, 107, 203, .14);
+    border-top-color: var(--accent); border-right-color: rgba(11, 107, 203, .55);
+    animation: qSpin 1.15s linear infinite;
+  }
+  .q-inner {
+    inset: 15px; border: 2px dashed rgba(11, 107, 203, .38);
+    animation: qSpin 7s linear infinite reverse;
+  }
+  .q-orbit { position: absolute; inset: 0; animation: qSpin 2.2s linear infinite; }
+  .q-orbit i {
+    position: absolute; top: -1px; left: 50%; width: 9px; height: 9px; margin-left: -4.5px;
+    border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 4px rgba(11, 107, 203, .16);
+  }
+  .q-core {
+    position: absolute; top: 50%; left: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px;
+    border-radius: 50%; background: var(--accent); opacity: .85; animation: qPulse 1.1s ease-in-out infinite;
+  }
+  @keyframes qSpin { to { transform: rotate(360deg); } }
+  @keyframes qPulse { 0%, 100% { transform: scale(.7); opacity: .55; } 50% { transform: scale(1.18); opacity: 1; } }
+  .query-card h3 { margin: 0 0 6px; font-size: 17px; font-weight: 650; color: var(--text); }
+  .query-sub { margin: 0; min-height: 42px; font-size: 12.5px; line-height: 1.7; color: var(--muted); word-break: break-word; }
+  .query-meta {
+    display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 12px;
+    font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums;
+  }
+  .query-dots { display: inline-flex; gap: 4px; }
+  .query-dots i {
+    width: 5px; height: 5px; border-radius: 50%; background: var(--accent);
+    animation: qDot 1s ease-in-out infinite;
+  }
+  .query-dots i:nth-child(2) { animation-delay: .16s; }
+  .query-dots i:nth-child(3) { animation-delay: .32s; }
+  @keyframes qDot { 0%, 100% { opacity: .25; transform: translateY(0); } 45% { opacity: 1; transform: translateY(-3px); } }
+  .query-tip { margin: 12px 0 0; padding-top: 11px; border-top: 1px dashed var(--border); font-size: 11.5px; color: var(--muted); line-height: 1.65; }
+  @media (max-width: 480px) { .query-card { padding: 26px 18px 14px; } }
+  @media (prefers-reduced-motion: reduce) {
+    .q-outer, .q-inner, .q-orbit, .q-core, .query-dots i { animation-duration: 3s; }
+  }
+
+</style>
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar">
+    <div class="side-head">
+      <h2>商品列表</h2>
+      <span class="side-count" id="productCount">共 0 个商品</span>
+    </div>
+    <nav class="product-tabs" id="productTabs" aria-label="商品列表"></nav>
+  </aside>
+  <main class="main">
+    <header class="doc-header">
+      <div class="sig">
+        <div class="sig-txt">
+          <span class="name">fucker</span>
+          <span class="role">Security Research</span>
+        </div>
+        <div class="sig-mark" aria-hidden="true"></div>
+      </div>
+      <span class="badge">PRODUCT SHOWCASE</span>
+      <h1>商品展示与购买</h1>
+    </header>
+
+    <section class="product" id="product" aria-live="polite">
+      <div class="product-head">
+        <h2 id="productName">—</h2>
+        <span class="product-sub" id="productSub"></span>
+      </div>
+      <div class="product-desc" id="productDesc">
+        <p class="product-intro" id="productIntro"></p>
+        <ul class="product-features" id="productFeatures"></ul>
+      </div>
+      <div class="media-row" id="mediaRow">
+        <div class="media-col">
+          <figure class="media-panel is-img" id="imgZoom" role="button" tabindex="0" aria-label="点击查看大图" title="点击查看大图">
+            <img id="productImg" src="" decoding="async" alt="">
+            <span class="zoom-badge">点击放大</span>
+          </figure>
+        </div>
+        <div class="media-col">
+          <figure class="media-panel is-video" id="videoPanel">
+            <video id="productVideo" controls playsinline preload="metadata" aria-label="演示视频">
+              <source id="productVideoSrc" src="" type="video/mp4">
+              您的浏览器不支持 HTML5 视频播放。
+            </video>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <h2 class="section" id="pay">购买</h2>
+    <section class="pay" aria-label="购买">
+      <div class="pay-warn" id="payWarn"></div>
+      <div class="paid-archive" id="paidArchive" hidden></div>
+
+      <div class="pay-card">
+        <div class="pay-notice" id="payNotice" hidden>
+          <span class="pn-text" id="payNoticeText"></span>
+          <button type="button" class="pay-btn" id="payNoticeView">查看提取信息</button>
+          <button type="button" class="pay-btn primary" id="payNoticeBuy">购买当前商品</button>
+        </div>
+        <div class="pay-top">
+          <div>
+            <div class="pay-item" id="payItem">—</div>
+            <div class="pay-amount"><span id="payAmount">—</span><small id="paySym">USDC</small></div>
+            <div class="pay-sub">按美元计价；金额带随机尾数用于对账，请精确转入</div>
+          </div>
+          <div class="pay-timer">剩余时间<br><b id="payTimer">--:--</b></div>
+        </div>
+
+        <div class="pay-tabs" role="tablist" aria-label="收款网络">
+          <button type="button" class="pay-tab active" data-chain="1" role="tab" aria-selected="true">Ethereum 主网 <span>首选</span></button>
+          <button type="button" class="pay-tab" data-chain="8453" role="tab" aria-selected="false">Base <span>备选 · 低费</span></button>
+        </div>
+
+        <div class="pay-grid">
+          <div class="pay-qr" id="payQr"></div>
+          <div>
+            <div class="pay-row"><label>收款地址</label><code id="payAddr">—</code><button type="button" class="pay-btn" id="payCopy">复制</button></div>
+            <div class="pay-row"><label>网络</label><span class="pay-meta" id="payNet">—</span></div>
+            <div class="pay-row"><label>币种</label><span class="pay-meta" id="payToken">—</span></div>
+            <ul class="pay-tips">
+              <li>请从<strong>自己的钱包</strong>直接转账，不要从交易所提现——交易所会从提现金额里扣手续费，导致实收金额对不上。</li>
+              <li>仅限通过当前选中的网络转入 <b id="paySym2">USDC</b>；链或币种不对视为未付款。</li>
+              <li>请精确转到小数点后 6 位；少付会被拒绝，多付若与其它未支付订单金额相同会被要求切回对应商品，请按页面显示的金额精确支付。</li>
+              <li>交易哈希可以留空：会自动扫描当前网络最近若干区块（主网 500 / Base 1200）里转给该地址的 USDC，按唯一金额匹配（后端模式下由服务端扫描，纯前端模式由浏览器直连公共 RPC）。</li>
+              <li>付款方需自备少量该网络原生币（<b id="payGas">ETH</b>）支付 gas；收款方不承担任何费用。</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="pay-verify">
+          <input id="payTx" type="text" spellcheck="false" autocomplete="off" placeholder="可留空：自动扫描最近入账；或粘贴交易哈希 0x…">
+          <button type="button" class="pay-btn primary" id="payCheck">我已付款 · 查询到账</button>
+        </div>
+        <div class="pay-status" id="payStatus" role="status"></div>
+        <div class="receipt" id="payReceipt" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- 到账后弹出的提取信息对话框（内容只来自后端校验通过后的响应） -->
+    <div class="reward-modal" id="rewardModal" role="dialog" aria-modal="true" aria-labelledby="rewardTitle" hidden>
+      <div class="reward-card">
+        <button type="button" class="reward-close" id="rewardClose" aria-label="关闭">×</button>
+        <div class="reward-head">
+          <span class="reward-ok">已到账</span>
+          <div class="reward-title-row">
+            <h3 id="rewardTitle">付款成功 · 提取信息</h3>
+            <span class="reward-ttl" id="rewardTtl">10 分钟内可重复查看</span>
+          </div>
+          <p class="reward-sub" id="rewardMeta"></p>
+        </div>
+        <div class="reward-row">
+          <span class="reward-label">资源链接</span>
+          <div class="reward-val"><a id="rewardUrl" href="#" target="_blank" rel="noopener noreferrer"></a></div>
+          <div class="reward-acts">
+            <button type="button" class="pay-btn primary" id="rewardCopyUrl">复制链接</button>
+            <a class="pay-btn" id="rewardOpen" href="#" target="_blank" rel="noopener noreferrer">打开链接</a>
+          </div>
+        </div>
+        <div class="reward-row">
+          <span class="reward-label">提取密码</span>
+          <div class="reward-val"><code id="rewardPwd"></code></div>
+          <div class="reward-acts">
+            <button type="button" class="pay-btn primary" id="rewardCopyPwd">复制密码</button>
+          </div>
+        </div>
+        <p class="reward-tip">请立即复制并保存。到账后 <b id="rewardTtlTip">10 分钟</b>内可重复查看（关闭弹窗或刷新页面后凭本机订单记录再次打开）；超时后弹窗不再显示，链接与密码请勿外传。</p>
+      </div>
+    </div>
+
+    <!-- 手动查询时的「查询中」对话框：旋转查询动效，返回结果（到账/未到账/失败）后自动关闭 -->
+    <div class="query-modal" id="queryModal" role="dialog" aria-modal="true" aria-labelledby="queryTitle" aria-describedby="querySub" hidden>
+      <div class="query-card" id="queryCard" tabindex="-1">
+        <button type="button" class="query-close" id="queryClose" aria-label="关闭查询窗口">×</button>
+        <div class="query-anim" aria-hidden="true">
+          <span class="q-ring q-outer"></span>
+          <span class="q-ring q-inner"></span>
+          <span class="q-orbit"><i></i></span>
+          <span class="q-core"></span>
+        </div>
+        <h3 id="queryTitle">正在查询到账</h3>
+        <p class="query-sub" id="querySub">正在核对链上交易，请稍候…</p>
+        <div class="query-meta">
+          <span class="query-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span id="queryElapsed">已用时 0.0s</span>
+        </div>
+        <p class="query-tip">查询会在后台继续，关闭本窗口不会中断；出结果后自动关闭并显示到账信息。</p>
+      </div>
+    </div>
+
+    <script>
+    (function () {
+      'use strict';
+
+      /* ====================== 需要你手动修改的配置 ====================== */
+      var CONFIG = {
+        /* 商品列表：完全不在本页维护。页面启动时会请求后端 GET /api/products，
+           商品名称 / 价格 / 图片 / 视频 / 描述全部由后端环境变量 CATALOG_JSON 下发（GET /api/products），
+           发货内容（url / password）只在付款校验通过后由服务端返回；本数组留空即可（仅占位）。
+           后端 CATALOG_JSON 每个商品支持字段：
+           - id / name / priceUsd：必填（标识 / 名称 / 单价）
+           - url / password / stock：发货内容（付款校验通过后由服务端返回，前端永远拿不到未付款的提取信息）
+           - image / video：图片、视频地址（完整 https:// URL，或相对页面的路径如 assets/cover.png）
+           - desc / intro：副标题 / 介绍段落（features 卖点写死在本页下方 FEATURES 常量里，后端不下发） */
+        PRODUCTS: [],
+        ADDRESS: '', // 收款地址不在此写死：下单时自动使用后端 /api/order 返回的 address（即后端 MERCHANT_ADDRESS）
+        SYMBOL: 'USDC',                                        // 收款币种（两条链都默认官方 USDC）
+        API_BASE: 'https://callback-web.pages.dev', // ← 后端地址：页面与后端分离部署时填后端 Pages 域名（如 https://usdc-checkout-api.pages.dev）；后端 ALLOWED_ORIGINS 里要加上本页面的域名；填 'off' = 纯前端模式（仅本地演示）
+        CHAINS: {
+          1: {
+            name: 'Ethereum 主网', tag: 'ERC-20',
+            contract: '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48',
+            decimals: 6, gas: 'ETH', scanBlocks: 500,
+            rpc: ['https://ethereum-rpc.publicnode.com', 'https://cloudflare-eth.com', 'https://eth.drpc.org'],
+            explorer: 'https://etherscan.io'
+          },
+          8453: {
+            name: 'Base', tag: 'Base 网络',
+            contract: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913',
+            decimals: 6, gas: 'ETH', scanBlocks: 1200,
+            rpc: ['https://mainnet.base.org', 'https://base.drpc.org', 'https://base-rpc.publicnode.com'],
+            explorer: 'https://basescan.org'
+          }
+        }
+        // 换币种时：contract 与 decimals 必须一起改（USDT 在以太坊是 6 位，在 BNB Chain 是 18 位）
+      };
+      /* ================================================================== */
+
+      var PLACEHOLDER = '0x1111111111111111111111111111111111111111';
+      var FALLBACK_TTL_MIN = 30; /* 仅后端返回订单前的本地占位有效期（分钟），真实有效期以后端 expiresAt 为准 */
+
+      /* 商品卖点（写死在前端，后端 CATALOG_JSON 不提供；所有商品共用这一份；某项写成 "标题：说明" 会自动加粗标题） */
+      var FEATURES = [
+        '自动发货：链上确认到账后自动弹出提取链接与密码，到账后 10 分钟内可重复查看',
+        '双网络付款：Ethereum 主网与 Base 均可，按页面显示的 USDC 金额精确转账即可',
+        '金额唯一：每笔订单应付金额带随机尾数，扫码或直接转账都能自动对账'
+      ];
+      var LS_KEY = 'pay_order_v2';
+      var TRANSFER_TOPIC = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
+      var state = { chain: 1, productId: (CONFIG.PRODUCTS[0] && CONFIG.PRODUCTS[0].id) || 'p1', order: null, expired: false, api: false, paid: false, pollTimer: null, pendingTx: null, rewardShown: false, recovering: false, revealUntil: 0, revealTtlMin: 10, pollSlowUntil: 0, pollSlowStep: 0, txBusy: false, queryBusy: false };
+
+      function $(id) { return document.getElementById(id); }
+
+      function productById(id) {
+        for (var i = 0; i < CONFIG.PRODUCTS.length; i++) {
+          if (CONFIG.PRODUCTS[i].id === id) return CONFIG.PRODUCTS[i];
+        }
+        return null;
+      }
+
+      function currentProduct() {
+        return productById(state.productId) || CONFIG.PRODUCTS[0];
+      }
+
+      /* 左侧商品列表：根据 CONFIG.PRODUCTS 生成，标题旁显示「共 N 个商品」 */
+      function renderProductTabs() {
+        var nav = $('productTabs');
+        if (!nav) return;
+        nav.innerHTML = '';
+        CONFIG.PRODUCTS.forEach(function (p, i) {
+          var b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'product-tab' + (p.id === state.productId ? ' active' : '');
+          b.setAttribute('data-product', p.id);
+          var idx = document.createElement('span');
+          idx.className = 'pt-idx';
+          idx.textContent = String(i + 1).padStart(2, '0');
+          var name = document.createElement('span');
+          name.className = 'pt-name';
+          name.textContent = p.name;
+          b.appendChild(idx);
+          b.appendChild(name);
+          nav.appendChild(b);
+        });
+        if ($('productCount')) $('productCount').textContent = '共 ' + CONFIG.PRODUCTS.length + ' 个商品';
+      }
+
+      /* 右侧当前商品：标题 + 副标题 + 图片 + 演示视频 */
+      function renderProduct() {
+        var p = currentProduct();
+        var idx = 0;
+        for (var i = 0; i < CONFIG.PRODUCTS.length; i++) {
+          if (CONFIG.PRODUCTS[i].id === p.id) idx = i;
+        }
+        $('productName').textContent = p.name;
+        $('productSub').textContent = '第 ' + (idx + 1) + ' / ' + CONFIG.PRODUCTS.length + ' 个商品' + (p.desc ? ' · ' + p.desc : '');
+
+        /* 图片/视频上方的商品描述：介绍段落 + 功能亮点（"标题：说明" 会自动加粗标题） */
+        var descBox = $('productDesc');
+        var introEl = $('productIntro');
+        var featEl = $('productFeatures');
+        var intro = String(p.intro || '').trim();
+        var feats = Array.isArray(p.features) ? p.features.filter(function (x) { return String(x == null ? '' : x).trim(); }) : [];
+        if (intro) {
+          introEl.textContent = intro;
+          introEl.hidden = false;
+        } else {
+          introEl.textContent = '';
+          introEl.hidden = true;
+        }
+        featEl.innerHTML = '';
+        feats.forEach(function (f) {
+          var li = document.createElement('li');
+          var s = String(f).trim();
+          var m = /^([^：:]{1,18})[：:]\s*(.+)$/.exec(s);
+          if (m) {
+            var b = document.createElement('b');
+            b.textContent = m[1] + '：';
+            li.appendChild(b);
+            li.appendChild(document.createTextNode(m[2]));
+          } else {
+            li.textContent = s;
+          }
+          featEl.appendChild(li);
+        });
+        featEl.hidden = feats.length === 0;
+        if (descBox) descBox.hidden = !intro && feats.length === 0;
+
+        var img = $('productImg');
+        if (p.image) {
+          img.src = p.image;
+          img.alt = p.name + ' 图片';
+          $('imgZoom').style.display = '';
+        } else {
+          img.removeAttribute('src');
+          img.alt = '';
+          $('imgZoom').style.display = 'none';
+        }
+
+        var video = $('productVideo');
+        var vsrc = $('productVideoSrc');
+        if (p.video) {
+          $('videoPanel').style.display = '';
+          if (vsrc.getAttribute('src') !== p.video) {
+            vsrc.setAttribute('src', p.video);
+            try { video.load(); } catch (e) {}
+          }
+          video.setAttribute('aria-label', p.name + ' 演示视频');
+        } else {
+          $('videoPanel').style.display = 'none';
+          try { video.pause(); } catch (e) {}
+        }
+        /* 图片和视频都没配的商品：整块媒体行隐藏 */
+        if ($('mediaRow')) $('mediaRow').style.display = (p.image || p.video) ? '' : 'none';
+
+        document.title = p.name + ' · 商品购买';
+        renderProductTabs();
+      }
+
+      function fmtUnits(v, dec) {
+        var s = BigInt(v).toString();
+        if (dec === 0) return s;
+        while (s.length <= dec) s = '0' + s;
+        return s.slice(0, s.length - dec) + '.' + s.slice(s.length - dec);
+      }
+
+      function toUnits(str, dec) {
+        var p = String(str).split('.');
+        var i = p[0] || '0';
+        var f = (p[1] || '').slice(0, dec).padEnd(dec, '0');
+        return BigInt(i + f);
+      }
+
+      function newOrder() {
+        var price = Number(currentProduct().priceUsd);
+        if (!(price > 0)) price = 0;
+        var base = Math.round(price * 1e6);
+        var salt = Math.floor(Math.random() * 9999) + 1;
+        return {
+          amount: fmtUnits(BigInt(base) + BigInt(salt), 6),
+          chainId: state.chain,
+          productId: state.productId,
+          expiresAt: Date.now() + FALLBACK_TTL_MIN * 60000
+        };
+      }
+
+      /* ---------- 订单本地保存 ----------
+         LS_KEY : 当前订单（刷新恢复用）
+         LS_MAP : 每个「商品|网络」各自保留一笔未过期订单——切网络/切商品再切回来时恢复同一笔订单（同一金额），
+                  不会因为误点一下网络就把已付款/待确认的订单换成新金额，导致"再回去查金额对不上" */
+      var LS_MAP = 'pay_orders_v3';
+
+      function orderSlotKey(productId, chainId) {
+        return String(productId || 'default') + '|' + String(chainId || 1);
+      }
+
+      function loadOrderMap() {
+        try {
+          var m = JSON.parse(localStorage.getItem(LS_MAP) || '{}');
+          if (!m || typeof m !== 'object') return {};
+          var now = Date.now(), out = {};
+          Object.keys(m).forEach(function (k) {
+            var o = m[k];
+            if (o && o.orderId && o.amount && (o.expiresAt || 0) > now) out[k] = o;
+          });
+          return out;
+        } catch (e) { return {}; }
+      }
+
+      function saveOrderMap(m) {
+        try { localStorage.setItem(LS_MAP, JSON.stringify(m || {})); } catch (e) {}
+      }
+
+      /* 后端说订单不存在（换了后端/清了数据）时，从槽位里移除，避免反复恢复一个死单 */
+      function forgetSlotOrder(order) {
+        if (!order || !order.productId || !order.chainId) return;
+        var m = loadOrderMap();
+        var k = orderSlotKey(order.productId, order.chainId);
+        if (m[k] && m[k].orderId === order.orderId) {
+          delete m[k];
+          saveOrderMap(m);
+        }
+      }
+
+      /* 该「商品+网络」之前下过单且还没过期、也未支付过 → 直接沿用原订单和原金额 */
+      function findReusableOrder(productId, chainId) {
+        if (!apiOn()) return null;
+        var o = loadOrderMap()[orderSlotKey(productId, chainId)];
+        if (!o || !o.token || !o.api || o.paidLocal) return null;
+        return o;
+      }
+
+      function saveOrder() {
+        try { localStorage.setItem(LS_KEY, JSON.stringify(state.order)); } catch (e) {}
+        /* 后端订单同时记入对应「商品|网络」槽位，切网络/切商品再切回来时可恢复原单 */
+        if (state.order && state.order.api && state.order.token && state.order.orderId && state.order.productId && state.order.chainId) {
+          var m = loadOrderMap();
+          m[orderSlotKey(state.order.productId, state.order.chainId)] = state.order;
+          saveOrderMap(m);
+        }
+      }
+
+      function loadOrder() {
+        try {
+          var o = JSON.parse(localStorage.getItem(LS_KEY) || 'null');
+          if (o && o.amount && o.expiresAt > Date.now()) return o;
+        } catch (e) {}
+        return null;
+      }
+
+      // 后端模式开关：同源 / 自定义地址 走 /api/*；填 'off' 或直接用 file:// 打开 = 纯前端演示模式
+      function apiOn() {
+        var v = String(CONFIG.API_BASE == null ? '' : CONFIG.API_BASE).trim().toLowerCase();
+        if (v === 'off' || v === 'false' || v === '0') return false;
+        if (!v && /^file:$/i.test(location.protocol)) return false;
+        return true;
+      }
+
+      function apiUrl(path) {
+        return String(CONFIG.API_BASE || '').trim().replace(/\/+$/, '') + path;
+      }
+
+      function postJson(path, body) {
+        return fetch(apiUrl(path), {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(body || {})
+        }).then(function (r) {
+          return r.json().then(function (j) {
+            return { ok: r.ok, status: r.status, j: j || {} };
+          }, function () {
+            return { ok: false, status: r.status, j: { message: 'HTTP ' + r.status } };
+          });
+        });
+      }
+
+      /* 商品列表、名称、价格、图片、视频、介绍全部由后端 GET /api/products 下发；本页不再维护商品数据 */
+
+      function createServerOrder(chainId, productId) {
+        return postJson('/api/order', { chainId: chainId, productId: productId }).then(function (res) {
+          if (!res.ok) throw new Error(res.j.message || res.j.error || ('HTTP ' + res.status));
+          return res.j;
+        });
+      }
+
+      function orderPath(suffix) {
+        return '/api/order/' + encodeURIComponent(state.order.orderId) + (suffix || '');
+      }
+
+      function stopPoll() {
+        if (state.pollTimer) { clearInterval(state.pollTimer); state.pollTimer = null; }
+      }
+
+      function paidMessage(j) {
+        var link = j.explorerTxUrl ? ' <a href="' + esc(j.explorerTxUrl) + '" target="_blank" rel="noopener">在区块浏览器查看</a>' : '';
+        return '已到账 ' + esc(j.receivedAmount || j.amount || '') + ' ' + esc(j.symbol || CONFIG.SYMBOL) +
+          (j.confirmations ? '，确认数 ' + esc(j.confirmations) : '') + '。' + link;
+      }
+
+      function applyPaid(j, fallbackTx) {
+        state.paid = true;
+        state.pendingTx = null;
+        stopPoll();
+        closeQueryModal(true);
+        $('payTimer').textContent = '已支付';
+        $('payCheck').disabled = true;
+        /* 标记本地已支付：之后切到该 商品+网络 时不再复用这笔已付订单（可重新下单） */
+        if (state.order && state.order.api) {
+          state.order.paidLocal = true;
+          saveOrder();
+        }
+        if (j.revealExpired) {
+          state.revealUntil = 0;
+          setStatus('warn', '已到账' + (j.receivedAmount ? ' ' + esc(j.receivedAmount) + ' ' + esc(j.symbol || CONFIG.SYMBOL) : '') +
+            '，但提取信息仅在到账后 ' + (j.revealTtlMin || 10) + ' 分钟内可重复查看，当前已超过查看时限。请使用此前保存的链接与密码。');
+          return;
+        }
+        setStatus('ok', paidMessage(j));
+        if (j.reward && j.reward.url) {
+          showReward(j.reward, j);
+        }
+      }
+
+      // 轮询发现后台已 paid（或刷新页面后恢复）：凭 orderToken 补领提取信息
+      function claimAndShow(meta) {
+        state.paid = true;
+        stopPoll();
+        $('payTimer').textContent = '已支付';
+        return postJson(orderPath('/claim'), { orderToken: state.order.token || '' }).then(function (res) {
+          if (res.status === 404) {
+            state.paid = false;
+            recoverMissingOrder();
+            return;
+          }
+          if (res.status === 410 && res.j.error === 'reveal_expired') {
+            state.revealUntil = 0;
+            $('payCheck').disabled = true;
+            setStatus('warn', res.j.message || '已到账，但提取信息查看时限已过。');
+            return;
+          }
+          if (res.ok && res.j.reward && res.j.reward.url) {
+            applyPaid(res.j);
+            return;
+          }
+          var m = meta || {};
+          var info = res.j && res.j.status === 'paid' ? res.j : m;
+          setStatus('ok', paidMessage(info));
+        }).catch(function () {
+          setStatus('warn', '已检测到付款，但获取提取信息时网络异常，请刷新页面重试。');
+        });
+      }
+
+      // 已支付订单在可查看时限内再次打开提取信息弹窗（例如已关闭弹窗后又点了其它网络）
+      function reopenReward() {
+        if (!state.order || !state.order.orderId) return;
+        postJson(orderPath('/claim'), { orderToken: state.order.token || '' }).then(function (res) {
+          if (res.ok && res.j.reward && res.j.reward.url) {
+            state.paid = true;
+            $('payTimer').textContent = '已支付';
+            $('payCheck').disabled = true;
+            setStatus('ok', paidMessage(res.j));
+            showReward(res.j.reward, res.j);
+            return;
+          }
+          if (res.status === 410) {
+            state.revealUntil = 0;
+            setStatus('warn', res.j.message || '已到账，但提取信息查看时限已过。');
+            return;
+          }
+          setStatus('warn', res.j.message || '当前订单已支付，但暂时无法获取提取信息，请刷新页面重试。');
+        }).catch(function () {
+          setStatus('warn', '当前订单已支付，但获取提取信息时网络异常，请刷新页面重试。');
+        });
+      }
+
+      /* ---------- 已支付后浏览其它商品：保留已支付结果 + 已购订单归档（10 分钟查看窗口内可随时翻看） ---------- */
+      var LS_PAID = 'pay_paid_v1';
+
+      function productNameOf(id) {
+        var p = productById(id);
+        return p ? p.name : '';
+      }
+
+      function loadArchive() {
+        try {
+          var arr = JSON.parse(localStorage.getItem(LS_PAID) || '[]');
+          if (Array.isArray(arr)) {
+            return arr.filter(function (e) {
+              return e && e.orderId && e.token && Number(e.revealExpiresAt) > Date.now();
+            });
+          }
+        } catch (e) {}
+        return [];
+      }
+
+      function saveArchive(arr) {
+        try {
+          var alive = (arr || []).filter(function (e) { return e && e.revealExpiresAt > Date.now(); });
+          if (alive.length) localStorage.setItem(LS_PAID, JSON.stringify(alive));
+          else localStorage.removeItem(LS_PAID);
+        } catch (e) {}
+      }
+
+      /* 把"当前已支付订单"记进归档，再给当前浏览的商品新开订单购买 */
+      function archivePaidOrder() {
+        if (!state.paid || !(state.revealUntil > Date.now()) || !state.order || !state.order.orderId) return;
+        var arr = loadArchive().filter(function (e) { return e.orderId !== state.order.orderId; });
+        arr.push({
+          orderId: state.order.orderId,
+          token: state.order.token || '',
+          productId: state.order.productId || state.productId,
+          chainId: state.order.chainId || state.chain,
+          amount: state.order.amount || '',
+          revealExpiresAt: state.revealUntil
+        });
+        saveArchive(arr);
+      }
+
+      /* 已支付订单对应的商品 ≠ 当前浏览的商品时，在购买卡顶部给出提示与两个动作 */
+      function renderPayNotice() {
+        var el = $('payNotice');
+        if (!el) return;
+        var op = state.order && state.order.productId ? productById(state.order.productId) : null;
+        var buying = currentProduct();
+        var show = !!(state.paid && state.api && op && op.id !== buying.id);
+        el.hidden = !show;
+        if (!show) return;
+        $('payNoticeText').textContent = '你已支付「' + op.name + '」的订单，提取信息到账后 ' + (state.revealTtlMin || 10) +
+          ' 分钟内可重复查看；当前正在浏览「' + buying.name + '」。';
+        $('payNoticeView').hidden = !(state.revealUntil > Date.now());
+        $('payNoticeBuy').textContent = '购买「' + buying.name + '」';
+      }
+
+      function renderPaidArchive() {
+        var box = $('paidArchive');
+        if (!box) return;
+        var arr = loadArchive();
+        /* 顺手清理 localStorage 里已过期的归档项 */
+        try {
+          var raw = localStorage.getItem(LS_PAID);
+          if (raw) {
+            var parsed = JSON.parse(raw);
+            if (Array.isArray(parsed) && parsed.length !== arr.length) saveArchive(arr);
+          }
+        } catch (e) {}
+        if (!arr.length) {
+          if (!box.hidden) { box.hidden = true; box.innerHTML = ''; }
+          box._sig = '';
+          return;
+        }
+        /* 条目不变时只更新倒计时文字，避免每秒重建按钮导致点击落空 */
+        var sig = arr.map(function (e) { return e.orderId; }).join(',');
+        if (box._sig !== sig) {
+          box.innerHTML = '';
+          box._items = {};
+          arr.forEach(function (e) {
+            var b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'paid-chip';
+            b.addEventListener('click', function () { claimArchived(e); });
+            box.appendChild(b);
+            box._items[e.orderId] = b;
+          });
+          box._sig = sig;
+        }
+        arr.forEach(function (e) {
+          var b = box._items[e.orderId];
+          if (!b) return;
+          var left = Math.max(0, Math.ceil((Number(e.revealExpiresAt) - Date.now()) / 1000));
+          var text = '已支付「' + (productNameOf(e.productId) || '已购商品') + '」· 查看提取信息（剩 ' +
+            String(Math.floor(left / 60)).padStart(2, '0') + ':' + String(left % 60).padStart(2, '0') + '）';
+          if (b.textContent !== text) b.textContent = text;
+        });
+        box.hidden = false;
+      }
+
+      function claimArchived(entry) {
+        postJson('/api/order/' + encodeURIComponent(entry.orderId) + '/claim', { orderToken: entry.token }).then(function (res) {
+          if (res.ok && res.j.reward && res.j.reward.url) {
+            $('payTimer').textContent = '已支付';
+            setStatus('ok', paidMessage(res.j));
+            showReward(res.j.reward, res.j);
+            return;
+          }
+          if (res.status === 410 || res.status === 404) {
+            saveArchive(loadArchive().filter(function (e) { return e.orderId !== entry.orderId; }));
+            renderPaidArchive();
+            setStatus('warn', (res.j && res.j.message) || '该已支付订单的提取信息查看时限已过。');
+            return;
+          }
+          setStatus('warn', (res.j && res.j.message) || '获取提取信息失败，请稍后重试。');
+        }).catch(function () {
+          setStatus('warn', '获取提取信息时网络异常，请稍后重试。');
+        });
+      }
+
+      // 后端不认识当前订单（换了数据文件 / 切了 npm start 与 npm run demo / 数据被清）：自动重建订单
+      function recoverMissingOrder() {
+        if (state.recovering) return;
+        state.recovering = true;
+        stopPoll();
+        forgetSlotOrder(state.order);
+        renewOrder().then(function (ok) {
+          state.recovering = false;
+          if (!ok) return;
+          render();
+          tick();
+          setStatus('info', '后端找不到原来的订单（可能切换了运行方式或清过数据），已自动创建新订单：新应付金额 ' +
+            state.order.amount + ' ' + CONFIG.SYMBOL + '，二维码与地址已同步。请按新金额付款。');
+          startPoll();
+        });
+      }
+
+      // 被限流（429）时不再每 5 秒硬撞：按 10s → 20s → 40s → 60s 退避，自动恢复
+      function slowPoll(j) {
+        state.pollSlowStep = Math.min(state.pollSlowStep + 1, 4);
+        var waitSec = Math.min(60, 10 * Math.pow(2, state.pollSlowStep - 1));
+        state.pollSlowUntil = Date.now() + waitSec * 1000;
+        setStatus('warn', ((j && j.message) || '该 IP 请求过于频繁') + '，页面将在约 ' + waitSec + ' 秒后自动重试（期间不要连续点击）。');
+      }
+
+      function pollOnce() {
+        if (document.hidden || !state.order || state.paid || state.expired) return;
+        if (Date.now() < state.pollSlowUntil) return;
+        // 已有候选交易：静默重查，确认数够了会自动弹窗
+        if (state.pendingTx) { verifyViaApi(state.pendingTx, true); return; }
+        fetch(apiUrl(orderPath('')))
+          .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, status: r.status, j: j || {} }; }, function () { return { ok: false, status: r.status, j: {} }; }); })
+          .then(function (res) {
+            if (!res.ok) {
+              if (res.status === 404) recoverMissingOrder();
+              else if (res.status === 429) slowPoll(res.j);
+              return;
+            }
+            var j = res.j;
+            if (j.status === 'expired') {
+              state.expired = true;
+              stopPoll();
+              $('payCheck').disabled = true;
+              $('payTimer').textContent = '00:00';
+              setStatus('warn', '订单已过期，请刷新页面获取新的应付金额后再付款。');
+              return;
+            }
+            if (j.status === 'paid' && !state.paid) claimAndShow(j);
+          })
+          .catch(function () {});
+      }
+
+      function startPoll() {
+        stopPoll();
+        if (!state.api || !state.order || !state.order.orderId) return;
+        /* 必须先挂定时器再立即查一次：立即查若仍返回"确认数不足"，处理函数看到 pollTimer 已存在就不会再开新一轮，避免请求风暴 */
+        state.pollTimer = setInterval(pollOnce, 5000);
+        pollOnce();
+      }
+
+      function renewOrder() {
+        stopPoll();
+        closeReward();
+        closeQueryModal(true);
+        state.paid = false;
+        state.expired = false;
+        state.pendingTx = null;
+        state.revealUntil = 0;
+        state.pollSlowUntil = 0;
+        state.pollSlowStep = 0;
+        $('payCheck').disabled = false;
+        $('payCheck').textContent = '我已付款 · 查询到账';
+        if (apiOn()) {
+          return createServerOrder(state.chain, state.productId).then(function (o) {
+            state.api = true;
+            state.order = { orderId: o.orderId, amount: o.amount, chainId: Number(o.chainId || state.chain), productId: state.productId, expiresAt: o.expiresAt, token: o.orderToken, api: true };
+            // 以后端配置的收款地址为准，避免页面展示与后端校验不一致
+            if (/^0x[0-9a-fA-F]{40}$/.test(o.address || '') && o.address !== CONFIG.ADDRESS) {
+              CONFIG.ADDRESS = o.address;
+              render();
+            }
+            saveOrder();
+            return true;
+          }).catch(function (err) {
+            state.api = false;
+            state.order = newOrder();
+            saveOrder();
+            setStatus('warn', '后端暂不可用（' + (err && err.message ? err.message : err) + '），已切换为纯前端展示模式，到账结果仅供参考。');
+            return false;
+          });
+        }
+        state.api = false;
+        state.order = newOrder();
+        saveOrder();
+        return Promise.resolve(true);
+      }
+
+      function render() {
+        var c = CONFIG.CHAINS[state.chain];
+        var addrOk = /^0x[0-9a-fA-F]{40}$/.test(CONFIG.ADDRESS);
+        var isPlaceholder = CONFIG.ADDRESS.toLowerCase() === PLACEHOLDER;
+
+        var orderProduct = state.order && state.order.productId ? productById(state.order.productId) : null;
+        var orderLabel = orderProduct ? orderProduct.name : currentProduct().name;
+        if (state.paid && orderProduct && orderProduct.id !== state.productId) orderLabel += ' · 已支付订单';
+        $('payItem').textContent = orderLabel;
+        renderPayNotice();
+        renderPaidArchive();
+        $('payAmount').textContent = state.order.amount;
+        $('paySym').textContent = CONFIG.SYMBOL;
+        $('paySym2').textContent = CONFIG.SYMBOL;
+        $('payAddr').textContent = addrOk ? CONFIG.ADDRESS : '正在从后端获取…';
+        $('payAddr').title = addrOk ? CONFIG.ADDRESS : '';
+        $('payNet').innerHTML = '<b>' + c.name + '</b> <span class="dim">·</span> Chain ID ' + state.chain +
+          ' <span class="dim">·</span> ' + c.tag + ' <span class="dim">·</span> 原生币 ' + c.gas + '（付 gas）';
+        $('payToken').innerHTML = '<b>' + CONFIG.SYMBOL + '</b> <span class="dim">·</span> <code>' + c.contract +
+          '</code> <span class="dim">·</span> ' + c.decimals + ' 位小数';
+        $('payGas').textContent = c.gas;
+
+        var warn = $('payWarn');
+        if (!addrOk && String(CONFIG.ADDRESS || '').trim() === '') {
+          warn.className = 'pay-warn';
+          warn.textContent = '';
+        } else if (!addrOk) {
+          warn.className = 'pay-warn show';
+          warn.textContent = '后端返回的收款地址格式不正确，请检查后端环境变量 MERCHANT_ADDRESS。';
+        } else if (isPlaceholder) {
+          warn.className = 'pay-warn show';
+          warn.textContent = '当前是测试占位地址（0x1111…1111），仅用于本地演示。请在页面脚本顶部 CONFIG.ADDRESS 里替换成你的真实收款地址后再对外使用。';
+        } else {
+          warn.className = 'pay-warn';
+          warn.textContent = '';
+        }
+
+        var qr = $('payQr');
+        qr.innerHTML = '';
+        if (addrOk && !isPlaceholder) {
+          var img = new Image();
+          img.alt = '收款地址二维码';
+          img.referrerPolicy = 'no-referrer';
+          img.src = 'https://api.qrserver.com/v1/create-qr-code/?size=168x168&margin=0&data=' + encodeURIComponent(CONFIG.ADDRESS);
+          img.onerror = function () {
+            qr.innerHTML = '<div class="ph">二维码加载失败（需联网）<br>请直接复制旁边的地址</div>';
+          };
+          qr.appendChild(img);
+        } else {
+          var ph = document.createElement('div');
+          ph.className = 'ph';
+          ph.textContent = isPlaceholder ? '占位地址不生成二维码' : '正在从后端获取收款地址…';
+          qr.appendChild(ph);
+        }
+
+        var tabs = document.querySelectorAll('.pay-tab');
+        for (var i = 0; i < tabs.length; i++) {
+          var on = Number(tabs[i].getAttribute('data-chain')) === state.chain;
+          tabs[i].classList.toggle('active', on);
+          tabs[i].setAttribute('aria-selected', on ? 'true' : 'false');
+        }
+      }
+
+      function setStatus(kind, html) {
+        var el = $('payStatus');
+        el.className = 'pay-status ' + kind + ' show';
+        el.innerHTML = html;
+      }
+
+      function clearStatus() {
+        var el = $('payStatus');
+        el.className = 'pay-status';
+        el.innerHTML = '';
+        hideReceipt();
+      }
+
+      function tick() {
+        if (!state.order) return;
+        renderPayNotice();
+        renderPaidArchive();
+        if (state.paid) { $('payTimer').textContent = '已支付'; return; }
+        var left = state.order.expiresAt - Date.now();
+        if (left > 0) {
+          var s = Math.floor(left / 1000);
+          $('payTimer').textContent = String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+          return;
+        }
+        $('payTimer').textContent = '00:00';
+        if (state.expired) return;
+        state.expired = true;
+        stopPoll();
+        $('payCheck').disabled = true;
+        setStatus('warn', '订单已过期（超过有效期未完成支付）。请刷新页面获取新的应付金额后再付款。');
+      }
+
+      function fallbackCopy(text) {
+        try {
+          var ta = document.createElement('textarea');
+          ta.value = text;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          var ok = document.execCommand('copy');
+          document.body.removeChild(ta);
+          return ok;
+        } catch (e) { return false; }
+      }
+
+      function rpcCall(rpcs, method, params) {
+        var i = 0;
+        function attempt() {
+          if (i >= rpcs.length) return Promise.reject(new Error('所有公共 RPC 均不可访问（可能本地网络被限制）'));
+          var url = rpcs[i++];
+          var t0 = performance.now();
+          return fetch(url, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ jsonrpc: '2.0', id: Date.now(), method: method, params: params })
+          }).then(function (r) {
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            return r.json();
+          }).then(function (j) {
+            if (j.error) throw new Error(j.error.message || 'RPC error');
+            return { result: j.result, url: url, ms: Math.round(performance.now() - t0) };
+          }).catch(function (err) {
+            if (i < rpcs.length) return attempt();
+            throw err;
+          });
+        }
+        return attempt();
+      }
+
+      // 逐个节点尝试，直到某个节点返回满足 accept 的结果；都拿不到时返回最后一次拿到的结果（可能是 null）
+      // 用于回执查询：部分免费节点会裁剪旧交易回执（返回 null），不能把第一个 null 当成"交易不存在"
+      function rpcCallAccept(rpcs, method, params, accept) {
+        var i = 0, lastOk = null;
+        function attempt() {
+          if (i >= rpcs.length) {
+            if (lastOk) return Promise.resolve(lastOk);
+            return Promise.reject(new Error('所有公共 RPC 均不可访问（可能本地网络被限制）'));
+          }
+          var url = rpcs[i++];
+          var t0 = performance.now();
+          return fetch(url, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ jsonrpc: '2.0', id: Date.now(), method: method, params: params })
+          }).then(function (r) {
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            return r.json();
+          }).then(function (j) {
+            if (j.error) throw new Error(j.error.message || 'RPC error');
+            var out = { result: j.result, url: url, ms: Math.round(performance.now() - t0) };
+            if (accept(j.result)) return out;
+            lastOk = out;
+            return attempt();
+          }).catch(function (err) {
+            if (i < rpcs.length) return attempt();
+            if (lastOk) return lastOk;
+            throw err;
+          });
+        }
+        return attempt();
+      }
+
+      function nodeInfo(x) {
+        return '节点 ' + String(x.url).replace(/^https?:\/\//, '') + ' · ' + x.ms + ' ms';
+      }
+
+      function esc(s) {
+        return String(s).replace(/[&<>"]/g, function (ch) {
+          return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch];
+        });
+      }
+
+      function fmtEthWei(wei) {
+        var parts = fmtUnits(wei, 18).split('.');
+        var f = (parts[1] || '').slice(0, 8).replace(/0+$/, '');
+        return f ? parts[0] + '.' + f : parts[0];
+      }
+
+      function hideReceipt() {
+        var el = $('payReceipt');
+        if (!el) return;
+        el.className = 'receipt';
+        el.innerHTML = '';
+      }
+
+      function renderReceipt(d) {
+        var c = d.chain;
+        var ok = d.rc.status === '0x1';
+        var rows = [];
+        rows.push(['交易哈希', '<a href="' + c.explorer + '/tx/' + d.txHash + '" target="_blank" rel="noopener">' + d.txHash + '</a>']);
+        rows.push(['回执状态', ok ? '成功（status = 1）' : '失败（status = 0）']);
+        rows.push(['区块 / 确认数', '#' + d.blockNum.toLocaleString('en-US') + ' · ' + d.conf.toLocaleString('en-US') + ' 个确认']);
+        if (d.blockTime) rows.push(['区块时间', esc(d.blockTime)]);
+        if (d.txObj) {
+          rows.push(['发送方', esc(d.txObj.from || '—')]);
+          rows.push(['调用合约', esc(d.txObj.to || '（合约创建）')]);
+        }
+        if (ok) {
+          var recv = d.receivedUnits > 0n
+            ? fmtUnits(d.receivedUnits, c.decimals) + ' ' + CONFIG.SYMBOL
+            : '未发现转给 ' + CONFIG.ADDRESS.slice(0, 6) + '…' + CONFIG.ADDRESS.slice(-4) + ' 的 ' + CONFIG.SYMBOL;
+          rows.push(['转入收款地址', recv]);
+        }
+        if (d.feeEth) rows.push(['实际手续费', d.feeEth + ' ' + c.gas]);
+        rows.push(['日志条数', String(d.logCount)]);
+        var html = '<h4>交易回执（转账凭证）<span class="tag-ok">' + (ok ? '链上已确认' : '执行失败') + '</span></h4><dl>';
+        for (var i = 0; i < rows.length; i++) html += '<dt>' + rows[i][0] + '</dt><dd>' + rows[i][1] + '</dd>';
+        html += '</dl>';
+        var el = $('payReceipt');
+        el.innerHTML = html;
+        el.className = 'receipt show';
+      }
+
+      /* ---------- 到账后弹窗：展示提取链接 + 密码 ---------- */
+      var rewardTimer = null;
+
+      function flashLabel(btn, ok) {
+        var old = btn.getAttribute('data-label') || btn.textContent;
+        btn.setAttribute('data-label', old);
+        btn.textContent = ok ? '已复制' : '复制失败';
+        clearTimeout(btn._t);
+        btn._t = setTimeout(function () { btn.textContent = old; }, 1400);
+      }
+
+      function copyText(text) {
+        return new Promise(function (resolve) {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(function () { resolve(true); }, function () { resolve(fallbackCopy(text)); });
+          } else {
+            resolve(fallbackCopy(text));
+          }
+        });
+      }
+
+      function showReward(reward, meta) {
+        var m = meta || {};
+        stopPoll();
+        closeQueryModal(true);
+        state.rewardShown = true;
+        var link = String(reward.url || '');
+        var pwd = String(reward.password == null ? '' : reward.password);
+        var a = $('rewardUrl');
+        a.textContent = link;
+        a.href = link;
+        $('rewardOpen').href = link;
+        $('rewardPwd').textContent = pwd;
+        var parts = [];
+        if (m.receivedAmount || m.amount) parts.push('实收 ' + (m.receivedAmount || m.amount) + ' ' + (m.symbol || CONFIG.SYMBOL));
+        if (m.confirmations) parts.push('确认数 ' + m.confirmations);
+        if (m.txHash) parts.push('交易 ' + String(m.txHash).slice(0, 10) + '…' + String(m.txHash).slice(-8));
+        $('rewardMeta').textContent = parts.join(' · ');
+
+        /* 到账后可重复查看的截止时间（以服务端 revealExpiresAt 为准），显示倒计时 */
+        var ttlMin = Number(m.revealTtlMin) > 0 ? Number(m.revealTtlMin) : 10;
+        state.revealTtlMin = ttlMin;
+        state.revealUntil = Number(m.revealExpiresAt) || 0;
+        if ($('rewardTtlTip')) $('rewardTtlTip').textContent = ttlMin + ' 分钟';
+        var ttlEl = $('rewardTtl');
+        ttlEl.classList.remove('over');
+        stopRewardTimer();
+        if (state.revealUntil) {
+          tickRewardTtl();
+          rewardTimer = setInterval(tickRewardTtl, 1000);
+        } else {
+          ttlEl.textContent = ttlMin + ' 分钟内可重复查看';
+        }
+
+        var modal = $('rewardModal');
+        modal.hidden = false;
+        document.body.style.overflow = 'hidden';
+        try { $('rewardClose').focus(); } catch (e) {}
+      }
+
+      function closeReward() {
+        stopRewardTimer();
+        var modal = $('rewardModal');
+        if (!modal || modal.hidden) return;
+        modal.hidden = true;
+        state.rewardShown = false;
+        var lb = $('lightbox');
+        if (!lb || lb.hidden) document.body.style.overflow = '';
+        /* 弹窗期间被 stopPoll 停掉的"等待确认"轮询，关掉弹窗后恢复 */
+        if (state.api && state.pendingTx && !state.pollTimer && !state.paid && !state.expired && state.order && state.order.orderId) startPoll();
+      }
+
+      /* 弹窗里的“N 分钟内可重复查看 · 剩余 mm:ss”倒计时；到点自动关闭（服务端也会同步拒绝查看） */
+      function fmtClock(ms) {
+        var s = Math.max(0, Math.ceil(ms / 1000));
+        return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+      }
+
+      function stopRewardTimer() {
+        if (rewardTimer) { clearInterval(rewardTimer); rewardTimer = null; }
+      }
+
+      function tickRewardTtl() {
+        var el = $('rewardTtl');
+        if (!el || !state.revealUntil) return;
+        var left = state.revealUntil - Date.now();
+        if (left <= 0) {
+          stopRewardTimer();
+          el.textContent = state.revealTtlMin + ' 分钟查看时限已到';
+          el.classList.add('over');
+          closeReward();
+          setStatus('warn', '提取信息查看时限（到账后 ' + state.revealTtlMin + ' 分钟）已到，弹窗已关闭。已复制的链接与密码仍可使用；如需重新查看请重新下单。');
+          return;
+        }
+        el.textContent = state.revealTtlMin + ' 分钟内可重复查看 · 剩余 ' + fmtClock(left);
+      }
+
+      /* ---------- 手动查询时的「查询中」弹窗 ----------
+         点「我已付款 · 查询到账」后弹出旋转动效对话框，查到结果（到账 / 未到账 / 失败）后自动关闭：
+         - 到账：立刻关闭，随后弹出提取信息弹窗（rewardModal）
+         - 其它结果：至少展示 minMs 避免动画一闪而过，再关闭并把结果写入页面状态栏
+         查询请求本身不会被中断；手动关闭窗口后若结果到账仍会正常弹出提取信息弹窗 */
+      var queryUi = { open: false, req: 0, startAt: 0, timer: null, closeTimer: null, minMs: 650 };
+
+      function openQueryModal(msg, title) {
+        var m = $('queryModal');
+        if (!m) return 0;
+        queryUi.req++;
+        queryUi.open = true;
+        queryUi.startAt = Date.now();
+        clearTimeout(queryUi.closeTimer);
+        if (title) $('queryTitle').textContent = title;
+        $('querySub').textContent = msg || '正在核对链上交易，请稍候…';
+        $('queryElapsed').textContent = '已用时 0.0s';
+        if (!queryUi.timer) queryUi.timer = setInterval(updateQueryElapsed, 100);
+        m.hidden = false;
+        document.body.style.overflow = 'hidden';
+        try { $('queryCard').focus({ preventScroll: true }); } catch (e) {}
+        return queryUi.req;
+      }
+
+      function setQuerySub(msg) {
+        var el = $('querySub');
+        if (el && queryUi.open && msg) el.textContent = msg;
+      }
+
+      function updateQueryElapsed() {
+        var el = $('queryElapsed');
+        if (!el) return;
+        el.textContent = '已用时 ' + ((Date.now() - queryUi.startAt) / 1000).toFixed(1) + 's';
+      }
+
+      function closeQueryModal(immediate, req) {
+        if (req != null && req !== queryUi.req) return;
+        var m = $('queryModal');
+        queryUi.open = false;
+        if (!m || m.hidden) return;
+        var token = queryUi.req;
+        clearTimeout(queryUi.closeTimer);
+        var wait = immediate ? 0 : Math.max(0, queryUi.minMs - (Date.now() - queryUi.startAt));
+        function hide() {
+          if (token !== queryUi.req) return;
+          m.hidden = true;
+          if (queryUi.timer) { clearInterval(queryUi.timer); queryUi.timer = null; }
+          var rw = $('rewardModal'), lb = $('lightbox');
+          if ((!rw || rw.hidden) && (!lb || lb.hidden)) document.body.style.overflow = '';
+        }
+        if (wait <= 0) hide();
+        else queryUi.closeTimer = setTimeout(hide, wait);
+      }
+
+      function verify() {
+        if (state.queryBusy) return;
+        var tx = $('payTx').value.trim();
+        var c = CONFIG.CHAINS[state.chain];
+
+        if (state.api && state.order && state.order.orderId) {
+          if (!tx) { scanViaApi(); return; }
+          if (!/^0x[0-9a-fA-F]{64}$/.test(tx)) {
+            setStatus('err', '交易哈希格式不对：应是 0x 开头的 66 位十六进制字符串；留空则由后台自动扫描最近入账。');
+            return;
+          }
+          verifyViaApi(tx, false);
+          return;
+        }
+        if (!/^0x[0-9a-fA-F]{40}$/.test(CONFIG.ADDRESS)) {
+          setStatus('err', '收款地址未正确配置，无法校验。');
+          return;
+        }
+        if (!tx) {
+          scanIncoming();
+          return;
+        }
+        if (!/^0x[0-9a-fA-F]{64}$/.test(tx)) {
+          setStatus('err', '交易哈希格式不对：应是 0x 开头的 66 位十六进制字符串；留空则自动扫描最近入账。');
+          return;
+        }
+
+        var btn = $('payCheck');
+        state.queryBusy = true;
+        btn.disabled = true;
+        btn.textContent = '查询中…';
+        hideReceipt();
+        var qReq = openQueryModal('正在通过公共 RPC 查询 ' + c.name + ' 链上交易回执…');
+        setStatus('info', '正在通过公共 RPC 查询 ' + c.name + ' 链上数据…');
+
+        var expected = toUnits(state.order.amount, c.decimals);
+        var toTopic = '0x' + CONFIG.ADDRESS.toLowerCase().slice(2).padStart(64, '0');
+
+        rpcCallAccept(c.rpc, 'eth_getTransactionReceipt', [tx], function (r) { return r !== null && r !== undefined; }).then(function (rcX) {
+          var rc = rcX.result;
+          var info = nodeInfo(rcX);
+          if (!rc) {
+            // 所有节点都没有回执：再查交易本身，区分「还在打包」和「哈希写错 / 不在当前网络」
+            setQuerySub('节点还没有返回回执，正在确认交易是否已打包…');
+            return rpcCallAccept(c.rpc, 'eth_getTransactionByHash', [tx], function (r) { return r !== null && r !== undefined; }).then(function (txX) {
+              var info2 = nodeInfo(txX);
+              if (txX.result) {
+                setStatus('warn', '这笔交易已提交但还没被打包（还在内存池里），请等 30 秒后重试。<br><span class="dim">' + info2 + ' · 交易已存在，等待出块</span>');
+              } else {
+                setStatus('err', '在 ' + c.name + ' 上查不到这笔交易：可能哈希抄错了，或这笔交易不在当前网络（当前：' + c.name + '）。请确认网络后再试。<br><span class="dim">' + info2 + '</span>');
+              }
+            });
+          }
+          var blockHex = rc.blockNumber;
+          setQuerySub('已获取链上回执，正在核对转账金额与确认数…');
+          return Promise.all([
+            rpcCall(c.rpc, 'eth_blockNumber', []),
+            rpcCallAccept(c.rpc, 'eth_getTransactionByHash', [tx], function (r) { return r !== null && r !== undefined; }).catch(function () { return { result: null }; }),
+            rpcCallAccept(c.rpc, 'eth_getBlockByNumber', [blockHex, false], function (r) { return r !== null && r !== undefined; }).catch(function () { return { result: null }; })
+          ]).then(function (arr) {
+            var bnX = arr[0];
+            var txObj = arr[1] && arr[1].result ? arr[1].result : null;
+            var blkObj = arr[2] && arr[2].result ? arr[2].result : null;
+            var conf = Number(BigInt(bnX.result) - BigInt(blockHex) + 1n);
+            var got = 0n;
+            var logs = rc.logs || [];
+            for (var i = 0; i < logs.length; i++) {
+              var l = logs[i];
+              if ((l.address || '').toLowerCase() !== c.contract.toLowerCase()) continue;
+              var tp = l.topics || [];
+              if ((tp[0] || '').toLowerCase() !== TRANSFER_TOPIC) continue;
+              if ((tp[2] || '').toLowerCase() !== toTopic) continue;
+              got += (l.data && l.data !== '0x') ? BigInt(l.data) : 0n;
+            }
+            var blockTime = '';
+            if (blkObj && blkObj.timestamp) {
+              blockTime = new Date(Number(BigInt(blkObj.timestamp)) * 1000).toLocaleString('zh-CN', { hour12: false });
+            }
+            var feeEth = '';
+            try {
+              if (rc.gasUsed && rc.effectiveGasPrice) feeEth = fmtEthWei(BigInt(rc.gasUsed) * BigInt(rc.effectiveGasPrice));
+            } catch (e) {}
+            renderReceipt({
+              txHash: tx, rc: rc, txObj: txObj, conf: conf, blockNum: Number(BigInt(blockHex)),
+              blockTime: blockTime, receivedUnits: got, feeEth: feeEth, logCount: logs.length, chain: c
+            });
+
+            var link = ' <a href="' + c.explorer + '/tx/' + tx + '" target="_blank" rel="noopener">在区块浏览器查看</a>';
+            var meta = '<br><span class="dim">' + info + ' · 交易所在区块 #' + BigInt(blockHex).toLocaleString('en-US') + ' · 确认数 ' + conf + '</span>';
+            if (rc.status !== '0x1') {
+              setStatus('err', '这笔交易执行失败（status = 0），没有完成转账。' + link + meta);
+              return;
+            }
+            if (got === 0n) {
+              setStatus('err', '这笔交易里没有找到转给该地址的 ' + CONFIG.SYMBOL + '。请确认：① 网络是否选对（当前：' + c.name + '）；② 对方转的是否为 ' + CONFIG.SYMBOL + '；③ 收款地址是否一致。' + link + meta);
+              return;
+            }
+            var gotStr = fmtUnits(got, c.decimals);
+            var expStr = state.order.amount;
+            if (got < expected) {
+              setStatus('warn', '实收 ' + gotStr + ' ' + CONFIG.SYMBOL + '，少于应付 ' + expStr + '。可能是少付，或从交易所提现被扣了手续费，需要人工核对。' + link + meta);
+              return;
+            }
+            var extra = got > expected ? '（多付 ' + fmtUnits(got - expected, c.decimals) + ' ' + CONFIG.SYMBOL + '，需人工处理）' : '';
+            if (conf < 2) {
+              setStatus('warn', '已检测到 ' + gotStr + ' ' + CONFIG.SYMBOL + ' 转入，当前仅 ' + conf + ' 个确认，建议等至少 2 个确认后再发货。' + link + meta);
+              return;
+            }
+            setStatus('ok', '已到账 ' + gotStr + ' ' + CONFIG.SYMBOL + '，应付 ' + expStr + '，当前确认数 ' + conf + extra + '。' + link + meta);
+            state.paid = true;
+            $('payTimer').textContent = '已支付';
+          });
+        }).catch(function (err) {
+          setStatus('err', '查询失败：' + (err && err.message ? err.message : err) + '。可稍后重试，或直接在区块浏览器核对。');
+        }).then(function () {
+          state.queryBusy = false;
+          closeQueryModal(false, qReq);
+          btn.disabled = state.expired;
+          btn.textContent = '我已付款 · 查询到账';
+        });
+      }
+
+      function scanIncoming() {
+        if (state.queryBusy) return;
+        state.queryBusy = true;
+        var c = CONFIG.CHAINS[state.chain];
+        var btn = $('payCheck');
+        btn.disabled = true;
+        btn.textContent = '扫描中…';
+        hideReceipt();
+        var qReq = openQueryModal('正在用公共 RPC 扫描 ' + c.name + ' 最近 ' + c.scanBlocks + ' 个区块里转给收款地址的 ' + CONFIG.SYMBOL + '…');
+        setStatus('info', '未填交易哈希：正在用公共 RPC 扫描 ' + c.name + ' 最近 ' + c.scanBlocks + ' 个区块里转给收款地址的 ' + CONFIG.SYMBOL + '…');
+
+        var expected = toUnits(state.order.amount, c.decimals);
+        var toTopic = '0x' + CONFIG.ADDRESS.toLowerCase().slice(2).padStart(64, '0');
+        var latestN = 0n, fromN = 0n;
+
+        rpcCall(c.rpc, 'eth_blockNumber', []).then(function (bnX) {
+          latestN = BigInt(bnX.result);
+          var span = BigInt(c.scanBlocks || 500);
+          fromN = latestN > span ? latestN - span + 1n : 1n;
+          setQuerySub('已定位最新区块，正在核对最近 ' + (latestN - fromN + 1n).toLocaleString('en-US') + ' 个区块的入账记录…');
+          return rpcCall(c.rpc, 'eth_getLogs', [{
+            address: c.contract,
+            fromBlock: '0x' + fromN.toString(16),
+            toBlock: '0x' + latestN.toString(16),
+            topics: [TRANSFER_TOPIC, null, toTopic]
+          }]);
+        }).then(function (lgX) {
+          var logs = lgX.result || [];
+          var meta = '<br><span class="dim">' + nodeInfo(lgX) + ' · 扫描区块 #' + fromN.toLocaleString('en-US') + ' ~ #' + latestN.toLocaleString('en-US') + '（' + (latestN - fromN + 1n).toLocaleString('en-US') + ' 个区块）</span>';
+          if (!logs.length) {
+            setStatus('warn', '未发现入账：最近 ' + c.scanBlocks + ' 个区块内没有转给该地址的 ' + CONFIG.SYMBOL + '。若刚付款，请等 1~2 个区块确认后再点一次；也可以粘贴交易哈希精确查询。' + meta);
+            return;
+          }
+          var matched = null, total = 0n, rows = '';
+          for (var i = 0; i < logs.length; i++) {
+            var lg = logs[i];
+            var units = (lg.data && lg.data !== '0x') ? BigInt(lg.data) : 0n;
+            total += units;
+            if (!matched && units === expected) matched = lg;
+            rows += '<br><span class="dim">· ' + fmtUnits(units, c.decimals) + ' ' + CONFIG.SYMBOL + ' · <a href="' + c.explorer + '/tx/' + lg.transactionHash + '" target="_blank" rel="noopener">' + lg.transactionHash.slice(0, 18) + '…</a> · 区块 #' + BigInt(lg.blockNumber).toLocaleString('en-US') + '</span>';
+          }
+          var expStr = state.order.amount;
+          if (matched) {
+            var conf = Number(latestN - BigInt(matched.blockNumber) + 1n);
+            var link = ' <a href="' + c.explorer + '/tx/' + matched.transactionHash + '" target="_blank" rel="noopener">在区块浏览器查看</a>';
+            if (conf < 2) {
+              setStatus('warn', '已检测到 ' + expStr + ' ' + CONFIG.SYMBOL + ' 转入，当前 ' + conf + ' 个确认，等确认数够了再发货。' + link + meta);
+              return;
+            }
+            setStatus('ok', '已到账 ' + expStr + ' ' + CONFIG.SYMBOL + '（金额与应付完全一致），确认数 ' + conf + '。' + link + meta);
+            state.paid = true;
+            $('payTimer').textContent = '已支付';
+            return;
+          }
+          if (total >= expected) {
+            setStatus('warn', '发现 ' + logs.length + ' 笔入账，合计 ' + fmtUnits(total, c.decimals) + ' ' + CONFIG.SYMBOL + '，但单笔金额都与应付 ' + expStr + ' 不完全一致，需人工核对。' + rows + meta);
+          } else {
+            setStatus('warn', '发现 ' + logs.length + ' 笔入账，合计 ' + fmtUnits(total, c.decimals) + ' ' + CONFIG.SYMBOL + '，少于应付 ' + expStr + '（可能少付或被交易所扣费）。' + rows + meta);
+          }
+        }).catch(function (err) {
+          setStatus('err', '扫描失败：' + (err && err.message ? err.message : err) + '。可稍后重试，或直接在区块浏览器核对。');
+        }).then(function () {
+          state.queryBusy = false;
+          closeQueryModal(false, qReq);
+          btn.disabled = state.expired;
+          btn.textContent = '我已付款 · 查询到账';
+        });
+      }
+
+      // silent=true 表示这次是轮询里的静默重查：绝不能再次触发立即轮询（否则 确认数不足 → 查一次 → 又立即查 → 请求风暴）
+      function handleBackendPending(j, tx, silent) {
+        function keepPolling() {
+          if (!silent) { startPoll(); return; }
+          if (state.pollSlowUntil > Date.now()) return;
+          if (!state.pollTimer) startPoll();
+        }
+        /* 把"正在等待确认的交易"记到订单上：切去别的网络/商品再切回来能自动继续查 */
+        function rememberPending(t) {
+          state.pendingTx = t;
+          if (state.order && t) {
+            state.order.pendingTx = t;
+            saveOrder();
+          } else if (state.order && state.order.pendingTx) {
+            delete state.order.pendingTx;
+            saveOrder();
+          }
+        }
+        if (j.reason === 'confirmations') {
+          rememberPending(tx);
+          setStatus('warn', (j.message || '等待区块确认') + '（' + j.confirmations + '/' + j.required + '），页面会自动刷新状态并弹窗。');
+          keepPolling();
+          return true;
+        }
+        if (j.reason === 'underpaid') {
+          rememberPending(null);
+          stopPoll();
+          setStatus('warn', '实收 ' + esc(j.receivedAmount || '?') + ' ' + esc(j.symbol || CONFIG.SYMBOL) + '，少于应付 ' +
+            esc(j.expectedAmount || state.order.amount) + '。可能是少付，或从交易所提现被扣了手续费，需要人工核对。');
+          return true;
+        }
+        if (j.reason === 'pending') {
+          rememberPending(tx);
+          setStatus('warn', j.message || '交易已提交，等待打包…');
+          keepPolling();
+          return true;
+        }
+        rememberPending(null);
+        stopPoll();
+        return false;
+      }
+
+      function verifyViaApi(tx, silent) {
+        var btn = $('payCheck');
+        if (silent && state.txBusy) return Promise.resolve();
+        if (silent) state.txBusy = true;
+        var qReq = 0;
+        if (!silent) {
+          if (state.queryBusy) return Promise.resolve();
+          state.queryBusy = true;
+          btn.disabled = true;
+          btn.textContent = '查询中…';
+          hideReceipt();
+          state.pollSlowUntil = 0;
+          qReq = openQueryModal('正在向后台核对这笔交易的回执与确认数…');
+          setStatus('info', '正在向后台确认到账…');
+        }
+        return postJson(orderPath('/tx'), { txHash: tx, orderToken: state.order.token || '' }).then(function (res) {
+          var j = res.j;
+          if (!res.ok) {
+            if (res.status === 404) { recoverMissingOrder(); return; }
+            if (j.error === 'rate_limited') {
+              if (silent) slowPoll(j);
+              else setStatus('warn', (j.message || '该 IP 请求过于频繁') + '。本地测试可重启后端清空限流计数。');
+              return;
+            }
+            if (j.error === 'expired') {
+              state.expired = true;
+              state.pendingTx = null;
+              stopPoll();
+              btn.disabled = true;
+              $('payTimer').textContent = '00:00';
+            }
+            if (j.error === 'tx_used' || j.error === 'tx_busy') state.pendingTx = null;
+            if (!silent) setStatus(j.error === 'locked' ? 'warn' : 'err', j.message || j.error || ('请求失败（HTTP ' + res.status + '）'));
+            else if (j.error !== 'tx_used' && j.error !== 'locked') setStatus('warn', j.message || '查询失败，请稍后重试。');
+            return;
+          }
+          state.pollSlowStep = 0;
+          state.pollSlowUntil = 0;
+          if (j.status === 'paid') { applyPaid(j, tx); return; }
+          if (handleBackendPending(j, tx, silent)) return;
+          setStatus('warn', j.message || '暂未确认到账，请稍后重试。');
+        }).catch(function (err) {
+          if (!silent) setStatus('err', '查询失败：' + (err && err.message ? err.message : err) + '。请稍后重试。');
+        }).then(function () {
+          if (silent) state.txBusy = false;
+          if (!silent) {
+            state.queryBusy = false;
+            closeQueryModal(false, qReq);
+            btn.disabled = state.expired || state.paid;
+            btn.textContent = '我已付款 · 查询到账';
+          }
+        });
+      }
+
+      function scanViaApi() {
+        if (state.queryBusy) return Promise.resolve();
+        state.queryBusy = true;
+        var btn = $('payCheck');
+        btn.disabled = true;
+        btn.textContent = '扫描中…';
+        hideReceipt();
+        var qReq = openQueryModal('正在由后台扫描 ' + CONFIG.CHAINS[state.chain].name + ' 最近入账，可能需要几秒钟…');
+        setStatus('info', '正在由后台扫描 ' + CONFIG.CHAINS[state.chain].name + ' 最近入账…');
+        return postJson(orderPath('/scan'), { orderToken: state.order.token || '' }).then(function (res) {
+          var j = res.j;
+          if (!res.ok) {
+            if (res.status === 404) { recoverMissingOrder(); return; }
+            if (j.error === 'rate_limited') {
+              setStatus('warn', (j.message || '该 IP 请求过于频繁') + '。本地测试可重启后端清空限流计数。');
+              return;
+            }
+            if (j.error === 'expired') {
+              state.expired = true;
+              btn.disabled = true;
+              $('payTimer').textContent = '00:00';
+            }
+            setStatus('err', j.message || j.error || ('请求失败（HTTP ' + res.status + '）'));
+            return;
+          }
+          if (j.status === 'paid') { applyPaid(j, j.txHash); return; }
+          if (handleBackendPending(j, j.txHash)) return;
+          setStatus('warn', j.message || '暂未确认到账，请稍后重试。');
+        }).catch(function (err) {
+          setStatus('err', '扫描失败：' + (err && err.message ? err.message : err) + '。请稍后重试。');
+        }).then(function () {
+          state.queryBusy = false;
+          closeQueryModal(false, qReq);
+          btn.disabled = state.expired || state.paid;
+          btn.textContent = '我已付款 · 查询到账';
+        });
+      }
+
+      /* 左侧商品切换 */
+      $('productTabs').addEventListener('click', function (e) {
+        var btn = e.target.closest('.product-tab');
+        if (!btn) return;
+        var pid = btn.getAttribute('data-product');
+        if (!pid || pid === state.productId || !productById(pid)) return;
+
+        // 已到账且还在可查看时限内：切换商品时自动把原已支付订单收进归档条（10 分钟内可随时点开回看），
+        // 并立刻为要浏览的商品恢复/创建订单、显示它自己的购买信息；无需再手动点「购买当前商品」
+        if (state.paid && state.revealUntil > Date.now()) archivePaidOrder();
+
+        state.productId = pid;
+        clearStatus();
+        stopPoll();
+        closeReward();
+        closeQueryModal(true);
+        state.pendingTx = null;
+        state.paid = false;
+        state.expired = false;
+        state.revealUntil = 0;
+        renderProduct();
+        renderPaidArchive();
+        /* 这个商品在当前网络下已有未过期订单 → 恢复原订单（原金额、原待确认交易），不再随机换金额 */
+        var prevProductOrder = findReusableOrder(pid, state.chain);
+        if (prevProductOrder) {
+          state.api = true;
+          state.order = prevProductOrder;
+          state.pendingTx = prevProductOrder.pendingTx || null;
+          $('payCheck').disabled = false;
+          $('payCheck').textContent = '我已付款 · 查询到账';
+          saveOrder();
+          render();
+          tick();
+          startPoll();
+          return;
+        }
+        if (apiOn()) setStatus('info', '正在为「' + currentProduct().name + '」创建订单…');
+        renewOrder().then(function (ok) {
+          if (ok && apiOn()) clearStatus();
+          renderProduct();
+          render();
+          tick();
+          if (state.api) startPoll();
+        });
+      });
+
+      document.querySelector('.pay-tabs').addEventListener('click', function (e) {
+        var btn = e.target.closest('.pay-tab');
+        if (!btn) return;
+        var chain = Number(btn.getAttribute('data-chain'));
+        if (!CONFIG.CHAINS[chain] || chain === state.chain) return;
+
+        // 已到账且仍在可重复查看时限内：切换网络不能把已支付结果冲掉。
+        // 保持原订单与当前网络不变，重新弹出提取信息弹窗（订单绑定付款时的网络，避免误点导致重复付款）
+        if (state.paid && state.revealUntil > Date.now()) {
+          render();
+          reopenReward();
+          return;
+        }
+
+        state.chain = chain;
+        clearStatus();
+        stopPoll();
+        closeReward();
+        closeQueryModal(true);
+        state.pendingTx = null;
+        state.paid = false;
+        state.expired = false;
+        state.revealUntil = 0;
+        render();
+        /* 该网络下当前商品已有未过期订单（比如刚在以太坊下过单，误点 Base 又切回来）→ 恢复原订单与原金额，
+           已付/待确认的交易继续有效，不会出现"金额对不上" */
+        var prevChainOrder = findReusableOrder(state.productId, chain);
+        if (prevChainOrder) {
+          state.api = true;
+          state.order = prevChainOrder;
+          if (CONFIG.CHAINS[Number(prevChainOrder.chainId)]) state.chain = Number(prevChainOrder.chainId);
+          state.pendingTx = prevChainOrder.pendingTx || null;
+          $('payCheck').disabled = false;
+          $('payCheck').textContent = '我已付款 · 查询到账';
+          saveOrder();
+          render();
+          tick();
+          startPoll();
+          return;
+        }
+        if (apiOn()) {
+          setStatus('info', '正在为 ' + CONFIG.CHAINS[chain].name + ' 创建订单…');
+          renewOrder().then(function (ok) {
+            if (ok) clearStatus();
+            render();
+            tick();
+            if (state.api) startPoll();
+          });
+        }
+      });
+
+      $('payCopy').addEventListener('click', function () {
+        var btn = this;
+        var text = CONFIG.ADDRESS;
+        if (!/^0x[0-9a-fA-F]{40}$/.test(text)) {
+          btn.textContent = '获取中…';
+          setTimeout(function () { btn.textContent = '复制'; }, 1200);
+          return;
+        }
+        function done(ok) {
+          btn.textContent = ok ? '已复制' : '复制失败';
+          setTimeout(function () { btn.textContent = '复制'; }, 1400);
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(fallbackCopy(text)); });
+        } else {
+          done(fallbackCopy(text));
+        }
+      });
+
+      $('payCheck').addEventListener('click', verify);
+      $('payTx').addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') verify();
+      });
+
+      /* 提取信息弹窗：关闭 / 复制链接 / 复制密码 / Esc */
+      $('rewardClose').addEventListener('click', closeReward);
+      /* 查询中弹窗：右上角关闭或 Esc 只收起窗口，后台查询继续；查到到账仍会弹出提取信息 */
+      $('queryClose').addEventListener('click', function () { closeQueryModal(true); });
+      $('queryModal').addEventListener('click', function (e) {
+        if (e.target === $('queryModal')) closeQueryModal(true);
+      });
+      /* 已支付但正在浏览别的商品：查看原订单提取信息 / 为当前商品重新下单 */
+      $('payNoticeView').addEventListener('click', function () {
+        if (state.paid) reopenReward();
+      });
+      $('payNoticeBuy').addEventListener('click', function () {
+        if (!(state.paid && state.order && state.order.productId !== state.productId)) return;
+        archivePaidOrder();
+        state.pendingTx = null;
+        state.paid = false;
+        state.expired = false;
+        state.revealUntil = 0;
+        stopPoll();
+        closeReward();
+        clearStatus();
+        renderPaidArchive();
+        if (apiOn()) setStatus('info', '正在为「' + currentProduct().name + '」创建订单…');
+        renewOrder().then(function (ok) {
+          if (ok && apiOn()) clearStatus();
+          renderProduct();
+          render();
+          tick();
+          if (state.api) startPoll();
+        });
+      });
+      $('rewardCopyUrl').addEventListener('click', function () {
+        var self = this;
+        copyText($('rewardUrl').textContent).then(function (ok) { flashLabel(self, ok); });
+      });
+      $('rewardCopyPwd').addEventListener('click', function () {
+        var self = this;
+        copyText($('rewardPwd').textContent).then(function (ok) { flashLabel(self, ok); });
+      });
+      document.addEventListener('keydown', function (e) {
+        if (e.key !== 'Escape') return;
+        if (!$('queryModal').hidden) { closeQueryModal(true); return; }
+        if (!$('rewardModal').hidden) closeReward();
+      });
+
+      function boot() {
+        var saved = loadOrder();
+        /* 保存的订单若属于已不存在的商品（后端 CATALOG_JSON 里已删除），直接弃用并重新下单 */
+        if (saved && saved.productId && !productById(saved.productId)) saved = null;
+        if (saved) {
+          state.order = saved;
+          /* 恢复订单所在商品与网络：刷新后左侧高亮、右侧图片视频与应付金额保持一致 */
+          if (productById(saved.productId)) state.productId = saved.productId;
+          if (CONFIG.CHAINS[Number(saved.chainId)]) state.chain = Number(saved.chainId);
+          state.api = !!(saved.api && saved.token && apiOn());
+          /* 把本会话已有的后端订单补记进「商品|网络」槽位，切网络/切商品后能原单恢复 */
+          if (state.api) saveOrder();
+        } else {
+          state.productId = (CONFIG.PRODUCTS[0] && CONFIG.PRODUCTS[0].id) || state.productId;
+          state.order = newOrder();
+          saveOrder();
+        }
+        renderProduct();
+        render();
+        tick();
+        setInterval(tick, 1000);
+        if (apiOn() && (!saved || !state.api)) {
+          renewOrder().then(function (ok) {
+            renderProduct();
+            render();
+            tick();
+            if (ok) { clearStatus(); startPoll(); }
+          });
+        } else if (state.api) {
+          startPoll();
+        }
+      }
+
+      /* ---------- 从后端 GET /api/products 加载全部商品（唯一来源：环境变量 CATALOG_JSON） ---------- */
+      function normalizeRemoteProducts(j) {
+        var arr = j && Array.isArray(j.products) ? j.products : null;
+        if (!arr) return null;
+        var out = [];
+        arr.forEach(function (p) {
+          if (!p || typeof p !== 'object') return;
+          var id = String(p.id == null ? '' : p.id).trim();
+          if (!/^[A-Za-z0-9_-]{1,32}$/.test(id)) return;
+          var price = Number(p.priceUsd);
+          if (!(price > 0)) return;
+          out.push({
+            id: id,
+            name: String(p.name == null || p.name === '' ? id : p.name).trim() || id,
+            priceUsd: price,
+            image: typeof p.image === 'string' ? p.image.trim() : '',
+            video: typeof p.video === 'string' ? p.video.trim() : '',
+            desc: typeof p.desc === 'string' ? p.desc.trim() : '',
+            intro: typeof p.intro === 'string' ? p.intro.trim() : '',
+            features: Array.isArray(FEATURES) ? FEATURES.slice(0, 20) : []
+          });
+        });
+        return out.length ? out : null;
+      }
+
+      function loadRemoteProducts() {
+        if (!apiOn()) return Promise.resolve({ ok: false, reason: 'off' });
+        var timeout = new Promise(function (resolve) { setTimeout(function () { resolve(null); }, 5000); });
+        return Promise.race([
+          fetch(apiUrl('/api/products'), { cache: 'no-store' })
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .catch(function () { return null; }),
+          timeout
+        ]).then(function (j) {
+          var list = normalizeRemoteProducts(j);
+          if (!list) return { ok: false, reason: 'empty' };
+          return {
+            ok: true,
+            list: list,
+            address: j && typeof j.address === 'string' ? j.address.trim() : '',
+            symbol: j && typeof j.symbol === 'string' ? j.symbol.trim() : ''
+          };
+        });
+      }
+
+      /* 商品拉取失败时显示错误遮罩，不进入购买流程 */
+      function showProductLoadError(title, bodyHtml) {
+        var box = document.createElement('div');
+        box.setAttribute('role', 'alert');
+        box.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(247,248,250,.96);display:flex;align-items:center;justify-content:center;padding:24px;';
+        var card = document.createElement('div');
+        card.style.cssText = 'max-width:580px;background:#fff;border:1px solid #e3e7ee;border-left:4px solid #b32b2b;border-radius:12px;padding:22px 24px;font-size:14px;line-height:1.8;color:#1a1f2e;box-shadow:0 12px 40px rgba(20,30,60,.12);';
+        var h = document.createElement('div');
+        h.style.cssText = 'font-size:17px;font-weight:700;margin-bottom:8px;';
+        h.textContent = title;
+        var body = document.createElement('div');
+        body.style.cssText = 'color:#5a6478;word-break:break-word;';
+        body.innerHTML = bodyHtml;
+        card.appendChild(h);
+        card.appendChild(body);
+        box.appendChild(card);
+        document.body.appendChild(box);
+      }
+
+      /* 启动：商品信息全部来自后端 /api/products（名称/价格/图片/视频/描述/卖点/发货内容），成功才初始化页面与订单 */
+      loadRemoteProducts().then(function (res) {
+        if (!res.ok) {
+          if (res.reason === 'off') {
+            showProductLoadError('已关闭后端模式，无法获取商品',
+              '<code>CONFIG.API_BASE</code> 当前为 <code>off</code>（纯前端演示模式）。本页面已不再内置商品信息，请把 <code>API_BASE</code> 设为后端 Pages 域名后刷新。');
+          } else {
+            showProductLoadError('未能从后端加载商品信息',
+              '请求 <code>' + esc(apiUrl('/api/products')) + '</code> 失败或未返回可用商品。<br>请检查：<br>' +
+              '① 后端 Pages 已配置环境变量 <code>CATALOG_JSON</code>，且 <code>products</code> 数组非空、每项含 <code>id / name / priceUsd</code>；<br>' +
+              '② <code>CONFIG.API_BASE</code> 指向正确的后端域名（https）；<br>' +
+              '③ 后端 <code>ALLOWED_ORIGINS</code> 包含当前页面的来源（如 <code>https://xxx.pages.dev</code>；修改后需 Retry deployment）。');
+          }
+          return;
+        }
+        CONFIG.PRODUCTS = res.list;
+        /* 收款地址 / 币种以 /api/products 返回的公开配置为准（后端 MERCHANT_ADDRESS / SYMBOL） */
+        if (/^0x[0-9a-fA-F]{40}$/.test(res.address)) CONFIG.ADDRESS = res.address;
+        if (res.symbol) CONFIG.SYMBOL = res.symbol;
+        if (!productById(state.productId)) state.productId = CONFIG.PRODUCTS[0].id;
+        boot();
+      });
+    })();
+    </script>
+
+    <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="图片大图预览" hidden>
+      <button type="button" class="lightbox-close" id="lightboxClose" aria-label="关闭大图">×</button>
+      <img id="lightboxImg" src="" alt="大图预览">
+      <div class="lightbox-tip">点击任意处或按 Esc 关闭</div>
+    </div>
+
+    <script>
+    (function () {
+      'use strict';
+      var lb = document.getElementById('lightbox');
+      var lbImg = document.getElementById('lightboxImg');
+      var trigger = document.getElementById('imgZoom');
+      var closeBtn = document.getElementById('lightboxClose');
+      var lastFocus = null;
+
+      function open() {
+        var img = trigger.querySelector('img');
+        lastFocus = document.activeElement;
+        lbImg.src = img.currentSrc || img.src;
+        lbImg.alt = img.alt || '图片大图';
+        lb.hidden = false;
+        document.body.style.overflow = 'hidden';
+        closeBtn.focus();
+      }
+
+      function close() {
+        lb.hidden = true;
+        lbImg.removeAttribute('src');
+        document.body.style.overflow = '';
+        if (lastFocus && lastFocus.focus) lastFocus.focus();
+      }
+
+      trigger.addEventListener('click', open);
+      trigger.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); }
+      });
+      lb.addEventListener('click', close);
+      document.addEventListener('keydown', function (e) {
+        if (!lb.hidden && e.key === 'Escape') close();
+      });
+    })();
+    </script>
+
+
+    <footer class="doc-footer">
+      <div class="footer-sig">
+        <span class="fslash">fucker</span>
+        <span class="fdot">·</span>
+        <span>Security Research</span>
+      </div>
+      <p>媒体预览</p>
+      <p style="margin-top:4px;">仅用于本地显示效果预览。</p>
+    </footer>
+  </main>
+</div>
+</body>
+</html>
